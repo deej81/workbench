@@ -24,6 +24,13 @@ workbench: code quality metrics and refactoring insights for this repo
 ";
 
 fn main() -> ExitCode {
+    // Rust ignores SIGPIPE, so writing to a closed pipe (e.g. `workbench | head`)
+    // panics. Restoring the default makes workbench exit quietly like other CLIs.
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
+
     let args: Vec<String> = env::args().skip(1).collect();
     let cwd = env::current_dir().expect("current directory is not accessible");
     let Some(root) = find_repo_root(&cwd) else {
