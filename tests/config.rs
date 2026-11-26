@@ -11,6 +11,21 @@ fn a_bad_config_is_reported_rather_than_crashing() {
             "[ignore]\npaths = [\"src/{a\"]\n",
             "invalid pattern \"src/{a\": unclosed alternate group",
         ),
+        (
+            "not-a-list",
+            "[ignore]\npaths = \"src/**\"\n",
+            "[ignore] paths must be a list of patterns",
+        ),
+        (
+            "not-a-string",
+            "[ignore]\npaths = [1]\n",
+            "[ignore] paths must be a list of patterns",
+        ),
+        (
+            "not-a-section",
+            "ignore = [\"src/**\"]\n",
+            "ignore must be a section, like [ignore]",
+        ),
     ];
     for (name, config, detail) in configs {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bad-config-{name}"));

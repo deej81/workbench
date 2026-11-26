@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use toml::{Table, Value};
+use toml::Table;
 
 /// When literal values make up at least this percentage of a block of code's
 /// text, duplicate detection compares the values too instead of ignoring them.
@@ -33,18 +33,29 @@ pub fn ignored(root: &Path, section: &str) -> io::Result<Vec<String>> {
     let defaults: Table = DEFAULT_FILE
         .parse()
         .expect("the default config is valid TOML");
-    let patterns = |section: &str, key: &str| {
-        repo.get(section)
-            .or_else(|| defaults.get(section))
-            .and_then(|section| section.get(key))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect::<Vec<_>>()
+    let patterns = |name: &str, key: &str| -> io::Result<Vec<String>> {
+        let Some(section) = repo.get(name).or_else(|| defaults.get(name)) else {
+            return Ok(Vec::new());
+        };
+        let section = section
+            .as_table()
+            .ok_or_else(|| in_file(format!("{name} must be a section, like [{name}]")))?;
+        let Some(list) = section.get(key) else {
+            return Ok(Vec::new());
+        };
+        let not_patterns = || in_file(format!("[{name}] {key} must be a list of patterns"));
+        list.as_array()
+            .ok_or_else(not_patterns)?
+            .iter()
+            .map(|pattern| {
+                pattern
+                    .as_str()
+                    .map(str::to_string)
+                    .ok_or_else(not_patterns)
+            })
+            .collect()
     };
-    Ok([patterns("ignore", "paths"), patterns(section, "ignore")].concat())
+    Ok([patterns("ignore", "paths")?, patterns(section, "ignore")?].concat())
 }
 
 /// An error in a repo's `.workbench/config.toml`, saying where it is.
