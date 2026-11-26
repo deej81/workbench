@@ -157,6 +157,10 @@ struct Shape {
     nodes: usize,
     bytes: usize,
     literal_bytes: usize,
+    /// A SQL literal.
+    sql: bool,
+    /// Has a SQL literal as a direct child, like a call's arguments.
+    passes_sql: bool,
 }
 
 impl Fingerprinter<'_> {
@@ -172,6 +176,8 @@ impl Fingerprinter<'_> {
             nodes: 1,
             bytes: text.len(),
             literal_bytes,
+            sql: false,
+            passes_sql: false,
         };
 
         if self.lang.identifiers().contains(&kind) {
@@ -186,10 +192,13 @@ impl Fingerprinter<'_> {
                 .for_each(|word| word.hash(&mut with_values));
             // A query is what a database call does, so two calls running
             // different queries aren't copies.
-            if is_sql(text) {
+            let sql = is_sql(text);
+            if sql {
                 hasher = with_values.clone();
             }
-            return leaf(hasher, with_values, text.len());
+            let mut shape = leaf(hasher, with_values, text.len());
+            shape.sql = sql;
+            return shape;
         }
         if node.child_count() == 0 {
             return leaf(hasher.clone(), hasher, 0);
@@ -200,6 +209,9 @@ impl Fingerprinter<'_> {
         let mut nodes = 1;
         let mut bytes = 0;
         let mut literal_bytes = 0;
+        let mut names = Vec::new();
+        let mut passes_sql = false;
+        let mut calls_sql = false;
         let mut cursor = node.walk();
         // Comments are extras, and skipping them means a copy with its
         // comments edited still matches.
@@ -211,6 +223,18 @@ impl Fingerprinter<'_> {
             nodes += shape.nodes;
             bytes += shape.bytes;
             literal_bytes += shape.literal_bytes;
+            passes_sql |= shape.sql;
+            calls_sql |= shape.passes_sql;
+            if self.lang.identifiers().contains(&child.kind()) {
+                names.push(child.utf8_text(self.source).unwrap_or_default());
+            }
+        }
+        // A query builder like `select_orders!("WHERE o.id = ?")` picks the
+        // table by its name, so the same clause on another table is another
+        // query.
+        if calls_sql {
+            names.hash(&mut hasher);
+            names.hash(&mut with_values);
         }
         let structure = hasher.finish();
         let with_values = with_values.finish();
@@ -248,6 +272,8 @@ impl Fingerprinter<'_> {
             nodes,
             bytes,
             literal_bytes,
+            sql: false,
+            passes_sql,
         }
     }
 }
