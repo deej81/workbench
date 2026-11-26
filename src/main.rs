@@ -7,11 +7,21 @@ use stats::Summary;
 mod dupes;
 mod files;
 mod history;
+mod init;
 mod language;
 mod report;
 mod stats;
 
 const TOP_N: usize = 10;
+const LONGEST_FILES: usize = 5;
+
+const PRIMER: &str = "\
+workbench: code quality metrics and refactoring insights for this repo
+
+  workbench init [--skill]       set up .workbench/, and optionally the agent skill
+  workbench dupes                list duplicated code
+  workbench report [--out PATH]  write an HTML report of metrics over git history
+";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -24,17 +34,24 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         [] => print_summary(&root),
+        ["help" | "--help" | "-h"] => {
+            print!("{PRIMER}");
+            ExitCode::SUCCESS
+        }
+        ["init"] => run_init(&root, false),
+        ["init", "--skill"] => run_init(&root, true),
         ["report"] => write_report(&root, &root.join(".workbench").join("report.html")),
         ["report", "--out", out] => write_report(&root, Path::new(out)),
         ["dupes"] => print_dupes(&root),
         _ => {
-            eprintln!("usage: workbench [report [--out <path>] | dupes]");
+            eprint!("{PRIMER}");
             ExitCode::FAILURE
         }
     }
 }
 
 fn print_summary(root: &Path) -> ExitCode {
+    println!("{PRIMER}");
     let mut files = files::file_lengths(root);
     files::sort_longest_first(&mut files);
     let Some(summary) = Summary::new(files.iter().map(|(_, len)| *len).collect()) else {
@@ -48,7 +65,7 @@ fn print_summary(root: &Path) -> ExitCode {
     println!("  max     {}", summary.max);
     println!();
     println!("Longest files");
-    for (path, len) in files.iter().take(TOP_N) {
+    for (path, len) in files.iter().take(LONGEST_FILES) {
         println!("  {:>6}  {}", len, path.display());
     }
 
@@ -111,6 +128,21 @@ fn print_dupes(root: &Path) -> ExitCode {
     }
 
     ExitCode::SUCCESS
+}
+
+fn run_init(root: &Path, with_skill: bool) -> ExitCode {
+    match init::run(root, with_skill) {
+        Ok(done) => {
+            for line in done {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn write_report(root: &Path, out: &Path) -> ExitCode {

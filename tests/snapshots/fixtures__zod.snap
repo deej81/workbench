@@ -1,7 +1,13 @@
 ---
 source: tests/fixtures.rs
-expression: "run_on_fixture(\"zod\")"
+expression: "run_on_fixture(\"zod\", &[])"
 ---
+workbench: code quality metrics and refactoring insights for this repo
+
+  workbench init [--skill]       set up .workbench/, and optionally the agent skill
+  workbench dupes                list duplicated code
+  workbench report [--out PATH]  write an HTML report of metrics over git history
+
 File length (621 files)
   median  80
   mean    205.5
@@ -13,11 +19,6 @@ Longest files
     4876  packages/zod/src/v4/classic/tests/to-json-schema.test.ts
     3608  packages/docs/content/api.mdx
     3022  packages/docs-v3/README_KO.md
-    2940  packages/zod/src/v4/classic/schemas.ts
-    2937  packages/docs-v3/home.md
-    2378  packages/zod/src/v4/core/compile.ts
-    2056  packages/zod/src/v4/core/tests/compile.test.ts
-    2052  packages/docs-v3/README_ZH.md
 
 By language          files  median     mean    max
   TypeScript          517      83    201.6   5309

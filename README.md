@@ -20,12 +20,14 @@ The rest of this README describes the design and where it's heading.
 Run inside any git repo:
 
 ```sh
-workbench          # file length stats for the working tree
-workbench dupes    # top duplicated code
-workbench report   # writes .workbench/report.html (or --out <path>)
+workbench                # how to use it, plus file length stats
+workbench init           # set up .workbench/, gitignoring its generated files
+workbench init --skill   # also install the Claude Code skill
+workbench dupes          # top duplicated code
+workbench report         # writes .workbench/report.html (or --out <path>)
 ```
 
-Add `.workbench/report.html` to the project's `.gitignore`.
+`init` is safe to rerun. It keeps existing files, except the skill, which it updates to match the installed version.
 
 ## Installation
 

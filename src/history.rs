@@ -20,6 +20,9 @@ pub struct Commit {
 
 /// First-parent history of HEAD, oldest first.
 pub fn commits(root: &Path) -> io::Result<Vec<Commit>> {
+    if git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() {
+        return Err(io::Error::other("no commits yet"));
+    }
     let log = git(
         root,
         &["log", "--first-parent", "--format=%H %ct %cs", "HEAD"],
