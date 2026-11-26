@@ -4,6 +4,8 @@ use super::Language;
 
 pub struct Elixir;
 
+const DEFINITIONS: &[&str] = &["def", "defp", "defmacro", "defmacrop"];
+
 impl Language for Elixir {
     fn name(&self) -> &'static str {
         "Elixir"
@@ -43,6 +45,41 @@ impl Language for Elixir {
     // Clauses of `case`, `with`'s `else` and `fn` are all stab clauses.
     fn patterns(&self) -> &'static [(&'static str, &'static str)] {
         &[("stab_clause", "left")]
+    }
+
+    // A clause is a `def` with a body. One without, like `def put(conn, key)`,
+    // only declares the defaults for the clauses after it.
+    fn clause<'t>(
+        &self,
+        node: tree_sitter::Node<'t>,
+        source: &'t [u8],
+    ) -> Option<(&'t str, Option<tree_sitter::Node<'t>>)> {
+        let definition = node.child_by_field_name("target")?.utf8_text(source).ok()?;
+        if node.kind() != "call" || !DEFINITIONS.contains(&definition) {
+            return None;
+        }
+        let mut cursor = node.walk();
+        let arguments = node
+            .children(&mut cursor)
+            .find(|c| c.kind() == "arguments")?;
+        let mut cursor = arguments.walk();
+        let mut parts = arguments.named_children(&mut cursor);
+        let head = parts.next()?;
+        let inline_body = parts.any(|part| part.kind() == "keywords");
+        let mut cursor = node.walk();
+        let block_body = node.children(&mut cursor).any(|c| c.kind() == "do_block");
+        if !inline_body && !block_body {
+            return None;
+        }
+        // A guard follows the head, like `put(conn, key) when is_binary(key)`.
+        let head = match head.kind() {
+            "binary_operator" => head.child_by_field_name("left")?,
+            _ => head,
+        };
+        let name = head.child_by_field_name("target").unwrap_or(head);
+        let mut cursor = head.walk();
+        let params = head.children(&mut cursor).find(|c| c.kind() == "arguments");
+        Some((name.utf8_text(source).ok()?, params))
     }
 
     // Elixir has no reserved words for these, the grammar parses them as calls to

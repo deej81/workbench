@@ -21,7 +21,8 @@ max lines    24 → 2051
    1545    515        3  lib/plug/conn/query.ex
 
 ### Duplicated code: lines × copies
-- 7 × 2: lib/plug/conn.ex:866-872,1051-1057
+- 11 × 2: lib/plug/conn.ex:862-872,1047-1057
+- 8 × 2: lib/plug/conn.ex:831-838,1016-1023
 
 ## Elixir
 files        5 → 77

@@ -1,5 +1,6 @@
 ---
 source: tests/fixtures.rs
+assertion_line: 83
 expression: "run_on_fixture(\"plug/lib\", &[\"file\", \"plug/conn.ex\"])"
 ---
 # lib/plug/conn.ex
@@ -10,4 +11,5 @@ hotspot   #2 of 19, score 6153
 history   518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
 
 ### Duplicated code: lines × copies
-- 7 × 2: lib/plug/conn.ex:866-872,1051-1057
+- 11 × 2: lib/plug/conn.ex:862-872,1047-1057
+- 8 × 2: lib/plug/conn.ex:831-838,1016-1023

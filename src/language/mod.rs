@@ -41,6 +41,18 @@ pub trait Language: Sync {
         &[]
     }
 
+    /// For languages that write a function as several clauses, like Elixir's
+    /// `def`s, the name of the function `node` is a clause of and the
+    /// parameters in its head, if it has any. Clauses in a row with the same
+    /// name are compared as one function.
+    fn clause<'t>(
+        &self,
+        _node: tree_sitter::Node<'t>,
+        _source: &'t [u8],
+    ) -> Option<(&'t str, Option<tree_sitter::Node<'t>>)> {
+        None
+    }
+
     /// Whether `node` is test code inside a file that isn't otherwise a test.
     fn is_test_item(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
         false

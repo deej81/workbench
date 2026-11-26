@@ -191,6 +191,42 @@ struct Shape {
     inert_tokens: usize,
 }
 
+impl Shape {
+    /// The hash copies of this are grouped by.
+    fn copy_hash(&self) -> u64 {
+        // Mostly values means data, and data with different values isn't a copy.
+        // So do functions that only return values, like a trait implemented
+        // as a name and a list, however much of the code their signatures are.
+        let only_value_functions = self.functions > 0 && self.functions == self.value_functions;
+        if only_value_functions
+            || self.literal_bytes * 100 >= self.bytes * config::DUPES_LITERAL_PERCENT
+        {
+            self.with_values
+        } else {
+            self.hash
+        }
+    }
+}
+
+/// Copies mostly of signatures, types and pass-through calls have little that
+/// could drift apart, so they aren't worth reporting.
+fn worth_reporting(tokens: usize, inert_tokens: usize) -> bool {
+    tokens >= MIN_TOKENS && (tokens - inert_tokens) * 100 >= tokens * config::DUPES_DRIFT_PERCENT
+}
+
+/// Clauses in a row of one function, compared as a whole because each is
+/// often too small to report alone.
+struct Clauses<'t> {
+    name: &'t str,
+    first: Node<'t>,
+    last: Node<'t>,
+    count: usize,
+    hasher: DefaultHasher,
+    tokens: usize,
+    inert_tokens: usize,
+    nodes: usize,
+}
+
 impl<'a> Fingerprinter<'a> {
     fn visit(&mut self, node: Node) -> Shape {
         let kind = node.kind();
@@ -257,6 +293,7 @@ impl<'a> Fingerprinter<'a> {
         let mut delegates = None;
         let mut arms_delegate_to = Vec::new();
         let mut names_list = true;
+        let mut clauses = None;
         // Grammars name a function's parts with these fields. Loops and
         // classes have a body but no parameters.
         let body = node
@@ -303,6 +340,12 @@ impl<'a> Fingerprinter<'a> {
             .filter(|c| !c.is_extra() && !self.lang.is_test_item(*c, self.source))
         {
             let shape = self.visit(child);
+            // Like a match's patterns, what clauses dispatch on tells the
+            // module around them apart too.
+            if let Some(values) = self.add_clause(&mut clauses, child, &shape) {
+                values.hash(&mut hasher);
+                values.hash(&mut with_values);
+            }
             shape.hash.hash(&mut hasher);
             shape.with_values.hash(&mut with_values);
             tokens += shape.tokens;
@@ -366,6 +409,9 @@ impl<'a> Fingerprinter<'a> {
         }
         self.params.truncate(params_before);
         self.contracts -= usize::from(contract);
+        if let Some(run) = clauses {
+            self.record_clauses(run);
+        }
         // A key holding a value is a row of data, like `unit: "Zeichen"`, so
         // the key is data too. A key holding code stays structure.
         if let Some(key) = key.filter(|_| value_is_data) {
@@ -402,46 +448,9 @@ impl<'a> Fingerprinter<'a> {
                 name.hash(&mut with_values);
             });
         }
-        let structure = hasher.finish();
-        let with_values = with_values.finish();
-        // Mostly values means data, and data with different values isn't a copy.
-        // So do functions that only return values, like a trait implemented
-        // as a name and a list, however much of the code their signatures are.
-        let only_value_functions = functions > 0 && functions == value_functions;
-        let hash = if only_value_functions
-            || literal_bytes * 100 >= bytes * config::DUPES_LITERAL_PERCENT
-        {
-            with_values
-        } else {
-            structure
-        };
-
-        // Copies mostly of signatures, types and pass-through calls have little
-        // that could drift apart, so they aren't worth reporting.
-        let drifts = (tokens - inert_tokens) * 100 >= tokens * config::DUPES_DRIFT_PERCENT;
-        if tokens >= MIN_TOKENS && drifts {
-            let group = self.found.entry(hash).or_insert_with(|| Group {
-                copies: Vec::new(),
-                fingerprint: hash,
-                nodes,
-            });
-            let end = node.end_position();
-            // A node ending at column 0 ends with a newline, such as a whole
-            // file, so its last line is the one before.
-            let last_line = if end.column == 0 {
-                end.row
-            } else {
-                end.row + 1
-            };
-            group.copies.push(Location {
-                path: self.path.to_path_buf(),
-                lines: node.start_position().row + 1..=last_line,
-                bytes: node.byte_range(),
-            });
-        }
-        Shape {
-            hash: structure,
-            with_values,
+        let shape = Shape {
+            hash: hasher.finish(),
+            with_values: with_values.finish(),
             tokens,
             nodes,
             bytes,
@@ -455,6 +464,113 @@ impl<'a> Fingerprinter<'a> {
             delegates,
             names_list,
             inert_tokens,
+        };
+        if worth_reporting(tokens, inert_tokens) {
+            self.record(shape.copy_hash(), nodes, node, node);
+        }
+        shape
+    }
+
+    /// Records a copy running from `first` to `last`.
+    fn record(&mut self, hash: u64, nodes: usize, first: Node, last: Node) {
+        let group = self.found.entry(hash).or_insert_with(|| Group {
+            copies: Vec::new(),
+            fingerprint: hash,
+            nodes,
+        });
+        let end = last.end_position();
+        // A node ending at column 0 ends with a newline, such as a whole
+        // file, so its last line is the one before.
+        let last_line = if end.column == 0 {
+            end.row
+        } else {
+            end.row + 1
+        };
+        group.copies.push(Location {
+            path: self.path.to_path_buf(),
+            lines: first.start_position().row + 1..=last_line,
+            bytes: first.start_byte()..last.end_byte(),
+        });
+    }
+
+    /// Adds `clause` to the run of clauses it continues, or starts a new run,
+    /// recording the run it ends. Returns the values the clause's head
+    /// dispatches on, for the code around it to compare.
+    fn add_clause<'t>(
+        &mut self,
+        run: &mut Option<Clauses<'t>>,
+        clause: Node<'t>,
+        shape: &Shape,
+    ) -> Option<u64>
+    where
+        'a: 't,
+    {
+        let head = self.lang.clause(clause, self.source);
+        let continues = run
+            .as_ref()
+            .zip(head)
+            .is_some_and(|(run, (name, _))| run.name == name);
+        if !continues {
+            if let Some(ended) = run.take() {
+                self.record_clauses(ended);
+            }
+            *run = head.map(|(name, _)| {
+                let mut hasher = DefaultHasher::new();
+                "clauses".hash(&mut hasher);
+                Clauses {
+                    name,
+                    first: clause,
+                    last: clause,
+                    count: 0,
+                    hasher,
+                    tokens: 0,
+                    inert_tokens: 0,
+                    nodes: 0,
+                }
+            });
+        }
+        let (run, (_, params)) = run.as_mut().zip(head)?;
+        run.last = clause;
+        run.count += 1;
+        run.tokens += shape.tokens;
+        run.inert_tokens += shape.inert_tokens;
+        run.nodes += shape.nodes;
+        shape.copy_hash().hash(&mut run.hasher);
+        // A value in a clause's head, like `:quiet`, picks which clause runs,
+        // so functions dispatching on other values aren't copies. Keys being
+        // destructured, like `billing:` in `%Order{billing: fields}`, only
+        // name a field, and a renamed copy would rename them.
+        let mut values = DefaultHasher::new();
+        if let Some(params) = params {
+            self.hash_values(params, &mut values);
+        }
+        let values = values.finish();
+        values.hash(&mut run.hasher);
+        Some(values)
+    }
+
+    /// Hashes the values under `node`, except keys.
+    fn hash_values(&self, node: Node, hasher: &mut DefaultHasher) {
+        let is_key = node
+            .parent()
+            .and_then(|parent| parent.child_by_field_name("key"))
+            .is_some_and(|key| key.id() == node.id());
+        if is_key {
+            return;
+        }
+        if self.lang.literals().contains(&node.kind()) {
+            node.utf8_text(self.source).unwrap_or_default().hash(hasher);
+            return;
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor).filter(|c| !c.is_extra()) {
+            self.hash_values(child, hasher);
+        }
+    }
+
+    fn record_clauses(&mut self, run: Clauses) {
+        if run.count > 1 && worth_reporting(run.tokens, run.inert_tokens) {
+            self.record(run.hasher.finish(), run.nodes, run.first, run.last);
         }
     }
 

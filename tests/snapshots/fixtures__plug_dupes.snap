@@ -3,8 +3,12 @@ source: tests/fixtures.rs
 assertion_line: 47
 expression: "run_on_fixture(\"plug\", &[\"dupes\"])"
 ---
-Duplicated code (1 groups, 7 duplicated lines)
+Duplicated code (2 groups, 19 duplicated lines)
 
-  7 duplicated lines (7 lines × 2 copies)
-    lib/plug/conn.ex:866-872
-    lib/plug/conn.ex:1051-1057
+  11 duplicated lines (11 lines × 2 copies)
+    lib/plug/conn.ex:862-872
+    lib/plug/conn.ex:1047-1057
+
+  8 duplicated lines (8 lines × 2 copies)
+    lib/plug/conn.ex:831-838
+    lib/plug/conn.ex:1016-1023
