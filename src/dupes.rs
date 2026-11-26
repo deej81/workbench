@@ -621,6 +621,53 @@ end
         assert_eq!(find_in(&[("a.rs", entry), ("b.rs", entry)]).len(), 1);
     }
 
+    /// A case's name and its files.
+    type Case = (String, Vec<(PathBuf, Vec<u8>)>);
+
+    /// The folders in `dir`, each holding one case's files, by name.
+    fn cases(dir: &str) -> Vec<Case> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+        let mut cases: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| {
+                let case = entry.unwrap().path();
+                let files = fs::read_dir(&case)
+                    .unwrap()
+                    .map(|file| {
+                        let path = file.unwrap().path();
+                        let source = fs::read(&path).unwrap();
+                        (path.strip_prefix(&dir).unwrap().to_path_buf(), source)
+                    })
+                    .collect();
+                (
+                    case.file_name().unwrap().to_string_lossy().into_owned(),
+                    files,
+                )
+            })
+            .collect();
+        cases.sort();
+        cases
+    }
+
+    // Every miss is listed rather than stopping at the first, so tuning shows
+    // the whole effect of a change.
+    #[test]
+    fn wanted_duplicates_are_found() {
+        let missed: Vec<String> = cases("tests/dupes/wanted")
+            .into_iter()
+            .filter(|(_, files)| {
+                let paths: Vec<PathBuf> = files.iter().map(|(path, _)| path.clone()).collect();
+                !group(files.clone().into_iter()).iter().any(|group| {
+                    paths
+                        .iter()
+                        .all(|path| group.copies.iter().any(|copy| &copy.path == path))
+                })
+            })
+            .map(|(name, _)| name)
+            .collect();
+        assert!(missed.is_empty(), "missed wanted duplicates: {missed:?}");
+    }
+
     #[test]
     fn only_statements_are_sql() {
         assert!(is_sql("\"SELECT * FROM agents\""));

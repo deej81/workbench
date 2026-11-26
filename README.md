@@ -117,6 +117,8 @@ Some things, like running tests for coverage, vary too much between repos to gue
 
 Project settings will live in `.workbench/config.toml`, committed so the whole team shares them. Until then, settings are constants in `src/config.rs`. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
 
+`.workbench/ignore` lists gitignore-style patterns for files workbench should skip but other tools shouldn't, such as code duplicated on purpose.
+
 ## Open questions
 
 - **Onboarding.** Some metrics work out of the box, from the source and git history alone. Others need an agent, guided by the skill, to set up per-repo scripts. How these fit into one onboarding flow is still open.
