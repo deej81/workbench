@@ -122,5 +122,6 @@ Project settings will live in `.workbench/config.toml`, committed so the whole t
 - **Onboarding.** Some metrics work out of the box, from the source and git history alone. Others need an agent, guided by the skill, to set up per-repo scripts. How these fit into one onboarding flow is still open.
 - **Feature flag state.** Workbench can't see production, so it can't tell whether a flag is still toggled there. Is flag age in the code a good enough proxy?
 - **Secrets.** Embeddings may need an API token (e.g. OpenRouter). Where should it live: the system keyring, an environment variable, or something else?
+- **Feathers' refactorings.** Could workbench point at targets for the techniques in Michael Feathers' *Working Effectively with Legacy Code*? Raised while reviewing gizmo's report, when `db.rs` turned out to be a catch-all. Ideas: cluster functions by the SQL tables they touch to suggest an Extract Class, list calls to the clock, environment or new clients as seams, flag big functions that keep growing as places to sprout, and pair untested hotspots with characterization tests.
 
 See [docs/prior-art.md](docs/prior-art.md) for research into similar tools.
