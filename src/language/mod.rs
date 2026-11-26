@@ -37,6 +37,20 @@ mod tests {
     }
 
     #[test]
+    fn every_language_has_a_fixture() {
+        let fixtures = include_str!("../../fixtures.txt");
+        for lang in ALL {
+            assert!(
+                fixtures
+                    .lines()
+                    .any(|line| line.split_whitespace().nth(1) == Some(lang.name())),
+                "{} has no fixture repo in fixtures.txt",
+                lang.name()
+            );
+        }
+    }
+
+    #[test]
     fn unknown_files_have_no_language() {
         assert_eq!(name_for("README.md"), None);
         assert_eq!(name_for("Makefile"), None);

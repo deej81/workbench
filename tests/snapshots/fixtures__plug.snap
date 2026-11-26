@@ -1,0 +1,23 @@
+---
+source: tests/fixtures.rs
+expression: "run_on_fixture(\"plug\")"
+---
+File length (102 files)
+  median  114.5
+  mean    222.1
+  max     2051
+
+Longest files
+    2051  lib/plug/conn.ex
+    1635  test/plug/conn_test.exs
+    1151  lib/plug/templates/debugger.html.eex
+    1088  test/plug/static_test.exs
+     684  test/plug/router_test.exs
+     673  lib/plug/router.ex
+     631  test/plug/debugger_test.exs
+     623  test/plug/parsers_test.exs
+     600  CHANGELOG.md
+     590  lib/plug/debugger.ex
+
+By language          files  median     mean    max
+  Elixir               77     140    254.7   2051

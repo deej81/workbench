@@ -1,0 +1,3 @@
+ripgrep Rust https://github.com/BurntSushi/ripgrep 3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f
+zod TypeScript https://github.com/colinhacks/zod d40c329910436e528d3c26cb1b9179e05abebf05
+plug Elixir https://github.com/elixir-plug/plug f6cb9a9d8d001ed3a5e011312e7bd4726d7f124e

@@ -3,11 +3,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use ignore::overrides::OverrideBuilder;
 use ignore::WalkBuilder;
 
 mod language;
 
 const TOP_N: usize = 10;
+
+// Lockfiles are generated and often huge, so they drown out the code people write.
+const IGNORED: &[&str] = &["*.lock", "package-lock.json", "pnpm-lock.yaml"];
 
 fn main() -> ExitCode {
     let cwd = env::current_dir().expect("current directory is not accessible");
@@ -22,7 +26,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    files.sort_by_key(|(_, len)| std::cmp::Reverse(*len));
+    // Ties are broken by path because walk order varies between filesystems.
+    files.sort_by(|(a_path, a_len), (b_path, b_len)| b_len.cmp(a_len).then(a_path.cmp(b_path)));
     let lengths: Vec<usize> = files.iter().map(|(_, len)| *len).collect();
 
     println!("File length ({} files)", files.len());
@@ -76,7 +81,16 @@ fn find_repo_root(start: &Path) -> Option<PathBuf> {
 }
 
 fn file_lengths(root: &Path) -> Vec<(PathBuf, usize)> {
+    let mut overrides = OverrideBuilder::new(root);
+    for pattern in IGNORED {
+        overrides
+            .add(&format!("!{pattern}"))
+            .expect("ignore patterns are valid globs");
+    }
+    let overrides = overrides.build().expect("ignore patterns are valid globs");
+
     WalkBuilder::new(root)
+        .overrides(overrides)
         .build()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))

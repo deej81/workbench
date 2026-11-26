@@ -27,6 +27,7 @@
             clippy
             rust-analyzer
             just
+            cargo-insta
           ];
         };
       });
