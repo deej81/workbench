@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use tree_sitter::{Node, Parser};
 
+use crate::config;
 use crate::files;
 use crate::language::{self, Language};
 
@@ -150,8 +151,12 @@ struct Fingerprinter<'a> {
 
 struct Shape {
     hash: u64,
+    /// Like `hash`, but with literal values included.
+    with_values: u64,
     tokens: usize,
     nodes: usize,
+    bytes: usize,
+    literal_bytes: usize,
 }
 
 impl Fingerprinter<'_> {
@@ -159,45 +164,62 @@ impl Fingerprinter<'_> {
         let kind = node.kind();
         let mut hasher = DefaultHasher::new();
         kind.hash(&mut hasher);
-        let leaf = |hasher: DefaultHasher| Shape {
+        let text = node.utf8_text(self.source).unwrap_or_default();
+        let leaf = |hasher: DefaultHasher, with_values: DefaultHasher, literal_bytes| Shape {
             hash: hasher.finish(),
+            with_values: with_values.finish(),
             tokens: 1,
             nodes: 1,
+            bytes: text.len(),
+            literal_bytes,
         };
 
         if self.lang.identifiers().contains(&kind) {
-            let text = node.utf8_text(self.source).unwrap_or_default();
             if self.lang.keywords().contains(&text) {
                 text.hash(&mut hasher);
             }
-            return leaf(hasher);
+            return leaf(hasher.clone(), hasher, 0);
         }
         if self.lang.literals().contains(&kind) {
-            let text = node.utf8_text(self.source).unwrap_or_default();
+            let mut with_values = hasher.clone();
+            text.split_whitespace()
+                .for_each(|word| word.hash(&mut with_values));
             // A query is what a database call does, so two calls running
             // different queries aren't copies.
             if is_sql(text) {
-                text.split_whitespace()
-                    .for_each(|word| word.hash(&mut hasher));
+                hasher = with_values.clone();
             }
-            return leaf(hasher);
+            return leaf(hasher, with_values, text.len());
         }
         if node.child_count() == 0 {
-            return leaf(hasher);
+            return leaf(hasher.clone(), hasher, 0);
         }
 
+        let mut with_values = hasher.clone();
         let mut tokens = 0;
         let mut nodes = 1;
+        let mut bytes = 0;
+        let mut literal_bytes = 0;
         let mut cursor = node.walk();
         // Comments are extras, and skipping them means a copy with its
         // comments edited still matches.
         for child in node.children(&mut cursor).filter(|c| !c.is_extra()) {
             let shape = self.visit(child);
             shape.hash.hash(&mut hasher);
+            shape.with_values.hash(&mut with_values);
             tokens += shape.tokens;
             nodes += shape.nodes;
+            bytes += shape.bytes;
+            literal_bytes += shape.literal_bytes;
         }
-        let hash = hasher.finish();
+        let structure = hasher.finish();
+        let with_values = with_values.finish();
+        // Mostly values means data, and data with different values isn't a copy.
+        let hash = if literal_bytes * 100 >= bytes * config::DUPES_LITERAL_PERCENT {
+            with_values
+        } else {
+            structure
+        };
 
         if tokens >= MIN_TOKENS {
             let group = self.found.entry(hash).or_insert_with(|| Group {
@@ -220,9 +242,12 @@ impl Fingerprinter<'_> {
             });
         }
         Shape {
-            hash,
+            hash: structure,
+            with_values,
             tokens,
             nodes,
+            bytes,
+            literal_bytes,
         }
     }
 }
@@ -566,6 +591,34 @@ end
         let reformatted = query.replace("SET work_dir", "SET\n        work_dir");
         assert!(find_in(&[("a.rs", query), ("b.rs", &other)]).is_empty());
         assert_eq!(find_in(&[("a.rs", query), ("b.rs", &reformatted)]).len(), 1);
+    }
+
+    #[test]
+    fn data_with_different_values_is_not_a_copy() {
+        let entry = r#"const REPLY: Question = Question {
+    key: "reply",
+    applies: always,
+    instructions: "Does the new event need a reply from gizmo on GitHub now?",
+    yes: "Someone asked a question or reported a problem that deserves an answer",
+    no: "No reply is needed: people are talking among themselves",
+    column: "Reply",
+    stat: "Would reply",
+    yes_label: "reply",
+    no_label: "no reply",
+    badge: "badge-warning",
+    text: "text-warning",
+};
+"#;
+        let other = entry
+            .replace("REPLY", "DISPATCH")
+            .replace("reply", "dispatch")
+            .replace(
+                "Does the new event",
+                "Should an agent be dispatched for this issue",
+            )
+            .replace("warning", "secondary");
+        assert!(find_in(&[("a.rs", entry), ("b.rs", &other)]).is_empty());
+        assert_eq!(find_in(&[("a.rs", entry), ("b.rs", entry)]).len(), 1);
     }
 
     #[test]

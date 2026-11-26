@@ -1,8 +1,9 @@
 ---
 source: tests/fixtures.rs
+assertion_line: 47
 expression: "run_on_fixture(\"plug\", &[\"dupes\"])"
 ---
-Duplicated code (20 groups, 350 duplicated lines)
+Duplicated code (18 groups, 324 duplicated lines)
 
   48 duplicated lines (24 lines × 3 copies)
     test/plug/static_test.exs:815-838
@@ -35,10 +36,6 @@ Duplicated code (20 groups, 350 duplicated lines)
     test/plug/session/cookie_test.exs:194-206
     test/plug/session/cookie_test.exs:232-244
 
-  18 duplicated lines (18 lines × 2 copies)
-    test/plug/parsers_test.exs:402-419
-    test/plug/parsers_test.exs:483-500
-
   15 duplicated lines (15 lines × 2 copies)
     test/plug/conn_test.exs:659-673
     test/plug/conn_test.exs:697-711
@@ -50,3 +47,7 @@ Duplicated code (20 groups, 350 duplicated lines)
   14 duplicated lines (14 lines × 2 copies)
     test/plug/conn_test.exs:738-751
     test/plug/conn_test.exs:922-935
+
+  12 duplicated lines (12 lines × 2 copies)
+    test/plug/conn_test.exs:1388-1399
+    test/plug/conn_test.exs:1401-1412

@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use stats::Summary;
 
 mod check;
+mod config;
 mod dupes;
 mod files;
 mod history;

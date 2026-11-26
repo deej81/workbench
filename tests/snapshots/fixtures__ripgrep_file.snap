@@ -1,5 +1,6 @@
 ---
 source: tests/fixtures.rs
+assertion_line: 67
 expression: "run_on_fixture(\"ripgrep\", &[\"file\", \"crates/printer/src/standard.rs\"])"
 ---
 # crates/printer/src/standard.rs
@@ -20,7 +21,6 @@ history   3390 lines on 2020-02-17 → 4016 now, peak 4016, 29 versions
 - 34 × 2: crates/printer/src/standard.rs:2203-2236,2239-2274
 - 29 × 2: crates/printer/src/standard.rs:3202-3233,3266-3294
 - 28 × 2: crates/printer/src/standard.rs:3169-3199,3236-3263
-- 25 × 2: crates/printer/src/standard.rs:2421-2445,2472-2497
 - 25 × 2: crates/printer/src/standard.rs:3702-3726,3729-3753
 - 24 × 2: crates/printer/src/standard.rs:3031-3054,3297-3320
 - 22 × 2: crates/printer/src/standard.rs:2108-2129,2132-2153

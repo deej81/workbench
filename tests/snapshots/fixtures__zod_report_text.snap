@@ -1,5 +1,6 @@
 ---
 source: tests/fixtures.rs
+assertion_line: 57
 expression: "run_on_fixture(\"zod\", &[\"report\", \"--text\"])"
 ---
 # zod
@@ -20,11 +21,11 @@ max lines    335 → 5309
   49938   2378       21  packages/zod/src/v4/core/compile.ts
 
 ### Duplicated code: lines × copies
-- 36 × 60: packages/zod/src/v4/locales/ar.ts:18-53, packages/zod/src/v4/locales/az.ts:18-53, packages/zod/src/v4/locales/be.ts:81-116, packages/zod/src/v4/locales/bg.ts:18-53, packages/zod/src/v4/locales/bn.ts:18-53, +55 more files
-- 120 × 8: packages/zod/src/v4/locales/de.ts:1-121, packages/zod/src/v4/locales/hu.ts:1-122, packages/zod/src/v4/locales/it.ts:1-121, packages/zod/src/v4/locales/nn.ts:1-121, packages/zod/src/v4/locales/no.ts:1-121, +3 more files
-- 51 × 13: packages/zod/src/v4/locales/de.ts:63-114, packages/zod/src/v4/locales/eo.ts:64-116, packages/zod/src/v4/locales/hu.ts:63-115, packages/zod/src/v4/locales/id.ts:61-113, packages/zod/src/v4/locales/it.ts:63-114, +8 more files
-- 9 × 47: packages/zod/src/v4/locales/ar.ts:63-71, packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, +42 more files
-- 53 × 8: packages/zod/src/v4/locales/ca.ts:61-114, packages/zod/src/v4/locales/fr-CA.ts:61-114, packages/zod/src/v4/locales/is.ts:63-117, packages/zod/src/v4/locales/ka.ts:66-121, packages/zod/src/v4/locales/mk.ts:63-116, +3 more files
+- 9 × 38: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, +33 more files
+- 9 × 34: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, packages/zod/src/v4/locales/da.ts:70-78, +29 more files
+- 12 × 22: packages/zod/src/v4/core/api.ts:96-107,113-124,130-141,201-212,218-229,235-246,267-278,284-295,301-312,318-329,335-346,352-363,369-380,386-397,403-414,420-431,437-448,454-465,471-482,488-499,505-516,522-533
+- 7 × 36: packages/zod/src/v4/locales/az.ts:6-12, packages/zod/src/v4/locales/ca.ts:6-12, packages/zod/src/v4/locales/ckb.ts:6-12, packages/zod/src/v4/locales/cs.ts:6-12, packages/zod/src/v4/locales/da.ts:6-12, +31 more files
+- 13 × 11: packages/bench/compile-vs-arktype.ts:139-151, packages/bench/compile.ts:6-18, packages/bench/init.ts:27-39,48-60,69-81, packages/bench/object-moltar-jitless.ts:14-26,28-40,42-54, packages/bench/object-moltar.ts:6-18,20-32,34-46
 
 ## TypeScript
 files        18 → 517
