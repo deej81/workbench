@@ -53,6 +53,12 @@ pub trait Language: Sync {
         None
     }
 
+    /// Whether `node` builds a struct only from `params`, read or copied as
+    /// they are, like `Trigger { id: i.id, actor: i.author.clone() }`.
+    fn builds_from(&self, _node: tree_sitter::Node, _source: &[u8], _params: &[&str]) -> bool {
+        false
+    }
+
     /// Whether `node` is test code inside a file that isn't otherwise a test.
     fn is_test_item(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
         false

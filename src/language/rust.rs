@@ -54,6 +54,53 @@ impl Language for Rust {
         }
         false
     }
+
+    fn builds_from(&self, node: tree_sitter::Node, source: &[u8], params: &[&str]) -> bool {
+        if node.kind() != "struct_expression" {
+            return false;
+        }
+        let Some(fields) = node.child_by_field_name("body") else {
+            return false;
+        };
+        let mut cursor = fields.walk();
+        let mut fields = fields.named_children(&mut cursor).filter(|f| !f.is_extra());
+        fields.all(|field| {
+            field
+                .child_by_field_name("value")
+                .or_else(|| field.named_child(0))
+                .is_some_and(|value| reads(value, source, params))
+        })
+    }
 }
+
+// A parameter, a field of one, a copy of either, or a path like
+// `Event::Opened`.
+fn reads(node: tree_sitter::Node, source: &[u8], params: &[&str]) -> bool {
+    match node.kind() {
+        "identifier" => params.contains(&node.utf8_text(source).unwrap_or_default()),
+        "scoped_identifier" => true,
+        "field_expression" => node
+            .child_by_field_name("value")
+            .is_some_and(|value| reads(value, source, params)),
+        "call_expression" => {
+            let copied = node
+                .child_by_field_name("function")
+                .filter(|function| function.kind() == "field_expression")
+                .filter(|function| {
+                    function.child_by_field_name("field").is_some_and(|method| {
+                        COPIES.contains(&method.utf8_text(source).unwrap_or_default())
+                    })
+                })
+                .and_then(|function| function.child_by_field_name("value"));
+            let no_arguments = node
+                .child_by_field_name("arguments")
+                .is_some_and(|arguments| arguments.named_child_count() == 0);
+            no_arguments && copied.is_some_and(|value| reads(value, source, params))
+        }
+        _ => false,
+    }
+}
+
+const COPIES: &[&str] = &["clone", "to_owned"];
 
 const TEST_ATTRIBUTES: &[&str] = &["#[test]", "#[cfg(test)]", "#[tokio::test]", "#[bench]"];

@@ -392,6 +392,11 @@ impl<'a> Fingerprinter<'a> {
         if self.passes_params_through(node) {
             inert_tokens = tokens - callee_drift;
         }
+        // The compiler checks a struct's fields are all set, so one filled
+        // from parameters as they are has nothing else to get wrong.
+        if self.lang.builds_from(node, self.source, &self.params) {
+            inert_tokens = tokens;
+        }
         self.params.truncate(params_before);
         self.contracts -= usize::from(contract);
         if let Some(run) = clauses {
