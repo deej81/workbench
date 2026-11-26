@@ -3,6 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::dupes::{self, Group};
 use crate::history::{self, Commit, History};
 use crate::language;
 use crate::stats::{self, Summary};
@@ -34,13 +35,14 @@ impl Hotspot {
     }
 }
 
-struct Section {
+struct Section<'a> {
     name: &'static str,
     points: Vec<Option<Summary>>,
     top: Vec<Hotspot>,
+    dupes: Vec<&'a Group>,
 }
 
-impl Section {
+impl Section<'_> {
     fn files_at_head(&self) -> usize {
         self.points
             .last()
@@ -78,6 +80,16 @@ pub fn write(root: &Path, out: &Path) -> io::Result<()> {
         .collect();
     // Ties are broken by path so the order is deterministic.
     hotspots.sort_by(|a, b| b.score().cmp(&a.score()).then(a.path.cmp(&b.path)));
+    // Duplicates come from the working tree rather than HEAD, because parsing
+    // reuses the same walk as `workbench dupes`.
+    let groups = dupes::find(root);
+    let group_language = |group: &Group| {
+        group
+            .copies
+            .first()
+            .and_then(|copy| language::for_path(&copy.path))
+            .map(|l| l.name())
+    };
 
     let mut languages: Vec<Section> = language::ALL
         .iter()
@@ -92,6 +104,11 @@ pub fn write(root: &Path, out: &Path) -> io::Result<()> {
                 .take(TOP_FILES)
                 .cloned()
                 .collect(),
+            dupes: groups
+                .iter()
+                .filter(|g| group_language(g) == Some(lang.name()))
+                .take(TOP_FILES)
+                .collect(),
         })
         .collect();
     languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
@@ -100,6 +117,7 @@ pub fn write(root: &Path, out: &Path) -> io::Result<()> {
         name: "All files",
         points: overall,
         top: hotspots,
+        dupes: groups.iter().take(TOP_FILES).collect(),
     }];
     sections.extend(languages);
 
@@ -187,6 +205,32 @@ path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round
                     hotspot.lines,
                     hotspot.changes,
                     hotspot.score()
+                );
+            }
+            html.push_str("</table>\n");
+        }
+        if !section.dupes.is_empty() {
+            html.push_str("<h3>Duplicated code</h3>\n<table>\n");
+            html.push_str("<tr><th>Copies</th><th class=\"num\">Lines</th><th class=\"num\">Duplicated</th></tr>\n");
+            for group in &section.dupes {
+                let copies: Vec<String> = group
+                    .copies
+                    .iter()
+                    .map(|copy| {
+                        format!(
+                            "{}:{}-{}",
+                            escape(&copy.path.to_string_lossy()),
+                            copy.lines.start(),
+                            copy.lines.end()
+                        )
+                    })
+                    .collect();
+                let _ = writeln!(
+                    html,
+                    "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+                    copies.join("<br>"),
+                    group.lines(),
+                    group.duplicated_lines()
                 );
             }
             html.push_str("</table>\n");
