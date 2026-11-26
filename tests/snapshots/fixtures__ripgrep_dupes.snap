@@ -1,0 +1,99 @@
+---
+source: tests/fixtures.rs
+expression: "run_on_fixture(\"ripgrep\", &[\"dupes\"])"
+---
+Duplicated code (195 groups, 5323 duplicated lines)
+
+  504 duplicated lines (28 lines × 19 copies)
+    crates/core/flags/defs.rs:2614-2641
+    crates/core/flags/defs.rs:3383-3411
+    crates/core/flags/defs.rs:3639-3668
+    crates/core/flags/defs.rs:4185-4219
+    crates/core/flags/defs.rs:4580-4622
+    crates/core/flags/defs.rs:4759-4789
+    crates/core/flags/defs.rs:4808-4835
+    crates/core/flags/defs.rs:4855-4882
+    crates/core/flags/defs.rs:4901-4929
+    crates/core/flags/defs.rs:4949-4978
+    crates/core/flags/defs.rs:4998-5027
+    crates/core/flags/defs.rs:5047-5084
+    crates/core/flags/defs.rs:5103-5131
+    crates/core/flags/defs.rs:5150-5178
+    crates/core/flags/defs.rs:5198-5233
+    crates/core/flags/defs.rs:5252-5306
+    crates/core/flags/defs.rs:5445-5485
+    crates/core/flags/defs.rs:6887-6924
+    crates/core/flags/defs.rs:7192-7219
+
+  250 duplicated lines (50 lines × 6 copies)
+    crates/searcher/src/searcher/glue.rs:1097-1146
+    crates/searcher/src/searcher/glue.rs:1149-1207
+    crates/searcher/src/searcher/glue.rs:1210-1267
+    crates/searcher/src/searcher/glue.rs:1270-1342
+    crates/searcher/src/searcher/glue.rs:1345-1416
+    crates/searcher/src/searcher/glue.rs:1419-1492
+
+  150 duplicated lines (10 lines × 16 copies)
+    crates/core/flags/defs.rs:3672-3681
+    crates/core/flags/defs.rs:4223-4234
+    crates/core/flags/defs.rs:4626-4636
+    crates/core/flags/defs.rs:4793-4802
+    crates/core/flags/defs.rs:4839-4849
+    crates/core/flags/defs.rs:4886-4895
+    crates/core/flags/defs.rs:4933-4943
+    crates/core/flags/defs.rs:4982-4992
+    crates/core/flags/defs.rs:5031-5041
+    crates/core/flags/defs.rs:5088-5097
+    crates/core/flags/defs.rs:5135-5144
+    crates/core/flags/defs.rs:5182-5192
+    crates/core/flags/defs.rs:5237-5246
+    crates/core/flags/defs.rs:5489-5499
+    crates/core/flags/defs.rs:6928-6937
+    crates/core/flags/defs.rs:7223-7232
+
+  112 duplicated lines (14 lines × 9 copies)
+    tests/misc.rs:962-975
+    tests/misc.rs:977-990
+    tests/misc.rs:1009-1022
+    tests/misc.rs:1024-1037
+    tests/misc.rs:1039-1052
+    tests/misc.rs:1054-1067
+    tests/misc.rs:1069-1082
+    tests/misc.rs:1084-1097
+    tests/misc.rs:1099-1112
+
+  104 duplicated lines (26 lines × 5 copies)
+    crates/printer/src/standard.rs:3057-3082
+    crates/printer/src/standard.rs:3085-3111
+    crates/printer/src/standard.rs:3323-3348
+    crates/printer/src/standard.rs:3351-3377
+    crates/printer/src/standard.rs:3380-3406
+
+  102 duplicated lines (102 lines × 2 copies)
+    crates/ignore/tests/gitignore_matched_path_or_any_parents_tests.rs:89-190
+    crates/ignore/tests/gitignore_matched_path_or_any_parents_tests.rs:193-318
+
+  96 duplicated lines (32 lines × 4 copies)
+    crates/core/flags/defs.rs:2291-2322
+    crates/core/flags/defs.rs:2347-2380
+    crates/core/flags/defs.rs:2881-2923
+    crates/core/flags/defs.rs:3687-3723
+
+  94 duplicated lines (47 lines × 3 copies)
+    crates/searcher/src/searcher/glue.rs:828-874
+    crates/searcher/src/searcher/glue.rs:932-978
+    crates/searcher/src/searcher/glue.rs:1046-1094
+
+  85 duplicated lines (17 lines × 6 copies)
+    crates/printer/src/summary.rs:885-901
+    crates/printer/src/summary.rs:1020-1036
+    crates/printer/src/summary.rs:1039-1055
+    crates/printer/src/summary.rs:1058-1074
+    crates/printer/src/summary.rs:1077-1093
+    crates/printer/src/summary.rs:1096-1112
+
+  72 duplicated lines (24 lines × 4 copies)
+    crates/printer/src/standard.rs:2574-2597
+    crates/printer/src/standard.rs:2600-2623
+    crates/printer/src/standard.rs:2626-2650
+    crates/printer/src/standard.rs:3114-3138

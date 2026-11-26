@@ -68,7 +68,7 @@ Find comments that just restate what the code does. They add noise and drift out
 
 ### Code duplication
 
-Generate embeddings of functions and classes to find likely duplicates. Duplication can be fine, for example when the copies change independently (see above).
+`workbench dupes` finds exact and renamed copies first, by matching tree-sitter syntax trees with names and values ignored, and embeddings of functions and classes can later find near-duplicates that differ in structure. Duplication can be fine, for example when the copies change independently (see above).
 
 ### Inconsistent conventions
 

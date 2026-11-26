@@ -1,0 +1,508 @@
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::{Range, RangeInclusive};
+use std::path::{Path, PathBuf};
+
+use tree_sitter::{Node, Parser};
+
+use crate::files;
+use crate::language::{self, Language};
+
+// Tokens rather than lines, so formatting doesn't change what counts. 50 is
+// jscpd's default and is roughly a 5–8 line function body. Lower thresholds
+// mostly add short boilerplate, like one-line clauses and test setup.
+const MIN_TOKENS: usize = 50;
+
+pub struct Location {
+    pub path: PathBuf,
+    /// 1-based.
+    pub lines: RangeInclusive<usize>,
+    bytes: Range<usize>,
+}
+
+pub struct Group {
+    pub copies: Vec<Location>,
+    nodes: usize,
+}
+
+impl Group {
+    // The shortest copy, so reformatting one copy doesn't inflate the count.
+    pub fn lines(&self) -> usize {
+        self.copies
+            .iter()
+            .map(|copy| copy.lines.end() - copy.lines.start() + 1)
+            .min()
+            .unwrap_or(0)
+    }
+
+    pub fn duplicated_lines(&self) -> usize {
+        self.lines() * (self.copies.len() - 1)
+    }
+}
+
+/// Groups of structurally identical code in the working tree, most duplicated
+/// lines first.
+pub fn find(root: &Path) -> Vec<Group> {
+    group(files::walk(root).filter_map(|path| {
+        let source = fs::read(root.join(&path)).ok()?;
+        Some((path, source))
+    }))
+}
+
+fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
+    let mut found: HashMap<u64, Group> = HashMap::new();
+    let mut parser = Parser::new();
+    for (path, source) in files {
+        let Some(lang) = language::for_path(&path) else {
+            continue;
+        };
+        let Some(grammar) = lang.grammar(&path) else {
+            continue;
+        };
+        parser
+            .set_language(&grammar)
+            .expect("grammar is compatible with the tree-sitter version");
+        let Some(tree) = parser.parse(&source, None) else {
+            continue;
+        };
+        let mut fingerprinter = Fingerprinter {
+            lang,
+            source: &source,
+            path: &path,
+            found: &mut found,
+        };
+        fingerprinter.visit(tree.root_node());
+    }
+
+    let mut groups: Vec<Group> = found
+        .into_values()
+        .filter(|group| group.copies.len() > 1)
+        .collect();
+    // Largest first, so enclosing copies are kept before what they enclose. A
+    // group survives if any copy lies outside them, because that copy is
+    // duplication the enclosing group doesn't already show.
+    groups.sort_by_key(|group| Reverse(group.nodes));
+    let mut kept: HashMap<PathBuf, Vec<Range<usize>>> = HashMap::new();
+    groups.retain(|group| {
+        let nested = group.copies.iter().all(|copy| {
+            kept.get(&copy.path).is_some_and(|ranges| {
+                ranges
+                    .iter()
+                    .any(|r| r.start <= copy.bytes.start && copy.bytes.end <= r.end)
+            })
+        });
+        if !nested {
+            for copy in &group.copies {
+                kept.entry(copy.path.clone())
+                    .or_default()
+                    .push(copy.bytes.clone());
+            }
+        }
+        !nested
+    });
+
+    for group in &mut groups {
+        group.copies.sort_by(|a, b| {
+            a.path
+                .cmp(&b.path)
+                .then(a.lines.start().cmp(b.lines.start()))
+        });
+    }
+    // Ties are broken by location so the order is deterministic.
+    groups.sort_by(|a, b| {
+        b.duplicated_lines()
+            .cmp(&a.duplicated_lines())
+            .then_with(|| a.copies[0].path.cmp(&b.copies[0].path))
+            .then(a.copies[0].lines.start().cmp(b.copies[0].lines.start()))
+    });
+    groups
+}
+
+struct Fingerprinter<'a> {
+    lang: &'a dyn Language,
+    source: &'a [u8],
+    path: &'a Path,
+    found: &'a mut HashMap<u64, Group>,
+}
+
+struct Shape {
+    hash: u64,
+    tokens: usize,
+    nodes: usize,
+}
+
+impl Fingerprinter<'_> {
+    fn visit(&mut self, node: Node) -> Shape {
+        let kind = node.kind();
+        let mut hasher = DefaultHasher::new();
+        kind.hash(&mut hasher);
+        let leaf = |hasher: DefaultHasher| Shape {
+            hash: hasher.finish(),
+            tokens: 1,
+            nodes: 1,
+        };
+
+        if self.lang.identifiers().contains(&kind) {
+            let text = node.utf8_text(self.source).unwrap_or_default();
+            if self.lang.keywords().contains(&text) {
+                text.hash(&mut hasher);
+            }
+            return leaf(hasher);
+        }
+        if self.lang.literals().contains(&kind) || node.child_count() == 0 {
+            return leaf(hasher);
+        }
+
+        let mut tokens = 0;
+        let mut nodes = 1;
+        let mut cursor = node.walk();
+        // Comments are extras, and skipping them means a copy with its
+        // comments edited still matches.
+        for child in node.children(&mut cursor).filter(|c| !c.is_extra()) {
+            let shape = self.visit(child);
+            shape.hash.hash(&mut hasher);
+            tokens += shape.tokens;
+            nodes += shape.nodes;
+        }
+        let hash = hasher.finish();
+
+        if tokens >= MIN_TOKENS {
+            let group = self.found.entry(hash).or_insert_with(|| Group {
+                copies: Vec::new(),
+                nodes,
+            });
+            let end = node.end_position();
+            // A node ending at column 0 ends with a newline, such as a whole
+            // file, so its last line is the one before.
+            let last_line = if end.column == 0 {
+                end.row
+            } else {
+                end.row + 1
+            };
+            group.copies.push(Location {
+                path: self.path.to_path_buf(),
+                lines: node.start_position().row + 1..=last_line,
+                bytes: node.byte_range(),
+            });
+        }
+        Shape {
+            hash,
+            tokens,
+            nodes,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find_in(files: &[(&str, &str)]) -> Vec<Vec<String>> {
+        let files = files
+            .iter()
+            .map(|(path, source)| (PathBuf::from(path), source.as_bytes().to_vec()));
+        group(files)
+            .into_iter()
+            .map(|group| {
+                group
+                    .copies
+                    .iter()
+                    .map(|copy| {
+                        let (start, end) = (copy.lines.start(), copy.lines.end());
+                        format!("{}:{start}-{end}", copy.path.display())
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// `renamed` must differ from `original` only in names and values, and
+    /// `different` must differ in structure.
+    fn check(ext: &str, original: &str, renamed: &str, different: &str) {
+        let a = format!("a.{ext}");
+        let b = format!("b.{ext}");
+        let lines = original.trim_end().lines().count();
+
+        // Only the outermost match is reported, not the function body inside it.
+        assert_eq!(
+            find_in(&[(&a, original), (&b, renamed)]),
+            [[format!("{a}:1-{lines}"), format!("{b}:1-{lines}")]],
+            "renamed copy"
+        );
+        assert!(
+            find_in(&[(&a, original), (&b, different)]).is_empty(),
+            "structurally different"
+        );
+    }
+
+    #[test]
+    fn rust() {
+        check(
+            "rs",
+            r#"fn total(items: &[Item]) -> u32 {
+    let mut sum = 0;
+    for item in items {
+        if item.active {
+            sum += item.price * item.quantity;
+        }
+    }
+    if sum > 100 {
+        log("discount applied");
+        sum -= 10;
+    }
+    sum
+}
+"#,
+            r#"fn weight(parcels: &[Parcel]) -> u64 {
+    let mut kg = 1;
+    for p in parcels {
+        if p.sent {
+            kg += p.mass * p.count;
+        }
+    }
+    if kg > 20 {
+        warn("heavy");
+        kg -= 2;
+    }
+    kg
+}
+"#,
+            r#"fn total(items: &[Item]) -> u32 {
+    let mut sum = 0;
+    for item in items {
+        if !item.active {
+            continue;
+        }
+        sum += item.price * item.quantity;
+    }
+    if sum > 100 {
+        log("discount applied");
+        sum -= 10;
+    }
+    sum
+}
+"#,
+        );
+    }
+
+    const TS_ORIGINAL: &str = r#"export function total(items: Item[]): number {
+  let sum = 0;
+  for (const item of items) {
+    if (item.active) {
+      sum += item.price * item.quantity;
+    }
+  }
+  if (sum > 100) {
+    console.log("discount applied");
+    sum -= 10;
+  }
+  return sum;
+}
+"#;
+
+    #[test]
+    fn typescript() {
+        check(
+            "ts",
+            TS_ORIGINAL,
+            r#"export function weight(parcels: Parcel[]): number {
+  let kg = 1;
+  for (const p of parcels) {
+    if (p.sent) {
+      kg += p.mass * p.count;
+    }
+  }
+  if (kg > 20) {
+    logger.warn("heavy");
+    kg -= 2;
+  }
+  return kg;
+}
+"#,
+            r#"export function total(items: Item[]): number {
+  let sum = 0;
+  for (const item of items) {
+    if (!item.active) continue;
+    sum += item.price * item.quantity;
+  }
+  if (sum > 100) {
+    console.log("discount applied");
+    sum -= 10;
+  }
+  return sum;
+}
+"#,
+        );
+    }
+
+    #[test]
+    fn tsx() {
+        check(
+            "tsx",
+            r#"export function ItemList({ items, title }: Props) {
+  return (
+    <section className="items">
+      <h2>{title}</h2>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id} className={item.active ? "on" : "off"}>
+            {item.name}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+"#,
+            r#"export function Parcels({ parcels, heading }: ParcelProps) {
+  return (
+    <section className="parcels">
+      <h2>{heading}</h2>
+      <ul>
+        {parcels.map((p) => (
+          <li key={p.ref} className={p.sent ? "sent" : "held"}>
+            {p.label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+"#,
+            r#"export function ItemList({ items, title }: Props) {
+  return (
+    <section className="items">
+      <h2>{title}</h2>
+      <ol>
+        {items.filter((item) => item.active).map((item) => (
+          <li key={item.id}>{item.name}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+"#,
+        );
+    }
+
+    #[test]
+    fn javascript() {
+        check(
+            "js",
+            r#"export function total(items) {
+  let sum = 0;
+  for (const item of items) {
+    if (item.active) {
+      sum += item.price * item.quantity;
+    }
+  }
+  if (sum > 100) {
+    console.log("discount applied");
+    sum -= 10;
+  }
+  return sum;
+}
+"#,
+            r#"export function weight(parcels) {
+  let kg = 1;
+  for (const p of parcels) {
+    if (p.sent) {
+      kg += p.mass * p.count;
+    }
+  }
+  if (kg > 20) {
+    logger.warn("heavy");
+    kg -= 2;
+  }
+  return kg;
+}
+"#,
+            r#"export function total(items) {
+  let sum = 0;
+  for (const item of items) {
+    if (!item.active) continue;
+    sum += item.price * item.quantity;
+  }
+  if (sum > 100) {
+    console.log("discount applied");
+    sum -= 10;
+  }
+  return sum;
+}
+"#,
+        );
+    }
+
+    const ELIXIR_ORIGINAL: &str = r#"defmodule Cart do
+  def total(items) do
+    sum =
+      items
+      |> Enum.filter(fn item -> item.active end)
+      |> Enum.map(fn item -> item.price * item.quantity end)
+      |> Enum.sum()
+
+    if sum > 100 do
+      Logger.info("discount applied")
+      sum - 10
+    else
+      sum
+    end
+  end
+end
+"#;
+
+    #[test]
+    fn elixir() {
+        check(
+            "ex",
+            ELIXIR_ORIGINAL,
+            r#"defmodule Shipping do
+  def weight(parcels) do
+    kg =
+      parcels
+      |> Stream.reject(fn p -> p.held end)
+      |> Stream.map(fn p -> p.mass * p.count end)
+      |> Enum.sum()
+
+    if kg > 20 do
+      Logger.warning("heavy")
+      kg - 2
+    else
+      kg
+    end
+  end
+end
+"#,
+            r#"defmodule Cart do
+  def total(items) do
+    sum =
+      items
+      |> Enum.filter(fn item -> item.active end)
+      |> Enum.sum_by(fn item -> item.price * item.quantity end)
+
+    if sum > 100 do
+      Logger.info("discount applied")
+      sum - 10
+    else
+      sum
+    end
+  end
+end
+"#,
+        );
+    }
+
+    #[test]
+    fn elixir_keywords_are_structure() {
+        let unless = ELIXIR_ORIGINAL.replace("if sum", "unless sum");
+        assert!(find_in(&[("a.ex", ELIXIR_ORIGINAL), ("b.ex", &unless)]).is_empty());
+    }
+
+    #[test]
+    fn languages_without_a_grammar_are_skipped() {
+        let css = ".a { color: red; }\n".repeat(30);
+        assert!(find_in(&[("a.css", &css), ("b.css", &css)]).is_empty());
+    }
+}

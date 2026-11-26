@@ -17,6 +17,10 @@
           version = "0.1.0";
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
+          nativeCheckInputs = [ pkgs.git ];
+          # Fixture tests need the cloned repos in fixtures/, which aren't tracked
+          # so the build can't see them. They run through `just test` instead.
+          cargoTestFlags = [ "--bins" ];
         };
 
         devShells.default = pkgs.mkShell {

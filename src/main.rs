@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use stats::Summary;
 
+mod dupes;
 mod files;
 mod history;
 mod language;
@@ -25,8 +26,9 @@ fn main() -> ExitCode {
         [] => print_summary(&root),
         ["report"] => write_report(&root, &root.join(".workbench").join("report.html")),
         ["report", "--out", out] => write_report(&root, Path::new(out)),
+        ["dupes"] => print_dupes(&root),
         _ => {
-            eprintln!("usage: workbench [report [--out <path>]]");
+            eprintln!("usage: workbench [report [--out <path>] | dupes]");
             ExitCode::FAILURE
         }
     }
@@ -75,6 +77,40 @@ fn print_by_language(files: &[(PathBuf, usize)]) {
             summary.max
         );
     }
+}
+
+fn print_dupes(root: &Path) -> ExitCode {
+    let groups = dupes::find(root);
+    if groups.is_empty() {
+        println!("No duplicated code found.");
+        return ExitCode::SUCCESS;
+    }
+
+    let total: usize = groups.iter().map(dupes::Group::duplicated_lines).sum();
+    println!(
+        "Duplicated code ({} groups, {} duplicated lines)",
+        groups.len(),
+        total
+    );
+    for group in groups.iter().take(TOP_N) {
+        println!();
+        println!(
+            "  {} duplicated lines ({} lines × {} copies)",
+            group.duplicated_lines(),
+            group.lines(),
+            group.copies.len()
+        );
+        for copy in &group.copies {
+            println!(
+                "    {}:{}-{}",
+                copy.path.display(),
+                copy.lines.start(),
+                copy.lines.end()
+            );
+        }
+    }
+
+    ExitCode::SUCCESS
 }
 
 fn write_report(root: &Path, out: &Path) -> ExitCode {

@@ -1,0 +1,52 @@
+---
+source: tests/fixtures.rs
+expression: "run_on_fixture(\"plug\", &[\"dupes\"])"
+---
+Duplicated code (20 groups, 350 duplicated lines)
+
+  48 duplicated lines (24 lines × 3 copies)
+    test/plug/static_test.exs:815-838
+    test/plug/static_test.exs:840-863
+    test/plug/static_test.exs:865-888
+
+  36 duplicated lines (12 lines × 4 copies)
+    test/plug/session/cookie_test.exs:141-152
+    test/plug/session/cookie_test.exs:181-192
+    test/plug/session/cookie_test.exs:219-230
+    test/plug/session/cookie_test.exs:248-259
+
+  36 duplicated lines (12 lines × 4 copies)
+    test/plug/static_test.exs:387-398
+    test/plug/static_test.exs:412-423
+    test/plug/static_test.exs:425-436
+    test/plug/static_test.exs:438-449
+
+  27 duplicated lines (27 lines × 2 copies)
+    test/plug/conn_test.exs:1289-1315
+    test/plug/conn_test.exs:1317-1343
+
+  26 duplicated lines (13 lines × 3 copies)
+    test/plug/csrf_protection_test.exs:275-287
+    test/plug/csrf_protection_test.exs:289-301
+    test/plug/csrf_protection_test.exs:336-348
+
+  26 duplicated lines (13 lines × 3 copies)
+    test/plug/session/cookie_test.exs:154-166
+    test/plug/session/cookie_test.exs:194-206
+    test/plug/session/cookie_test.exs:232-244
+
+  18 duplicated lines (18 lines × 2 copies)
+    test/plug/parsers_test.exs:402-419
+    test/plug/parsers_test.exs:483-500
+
+  15 duplicated lines (15 lines × 2 copies)
+    test/plug/conn_test.exs:659-673
+    test/plug/conn_test.exs:697-711
+
+  15 duplicated lines (15 lines × 2 copies)
+    test/plug/conn_test.exs:1345-1359
+    test/plug/conn_test.exs:1372-1386
+
+  14 duplicated lines (14 lines × 2 copies)
+    test/plug/conn_test.exs:738-751
+    test/plug/conn_test.exs:922-935

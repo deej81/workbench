@@ -13,6 +13,26 @@ use std::path::Path;
 pub trait Language: Sync {
     fn name(&self) -> &'static str;
     fn extensions(&self) -> &'static [&'static str];
+
+    /// The tree-sitter grammar for this file, if the language has one.
+    fn grammar(&self, _path: &Path) -> Option<tree_sitter::Language> {
+        None
+    }
+
+    /// Node kinds that name things. Duplicate detection ignores their text.
+    fn identifiers(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Node kinds holding values. Duplicate detection ignores their contents.
+    fn literals(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Identifiers that act as keywords, so their text is part of the structure.
+    fn keywords(&self) -> &'static [&'static str] {
+        &[]
+    }
 }
 
 pub static ALL: &[&dyn Language] = &[

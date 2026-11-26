@@ -31,15 +31,20 @@ pub fn ignored(root: &Path) -> Override {
     overrides.build().expect("ignore patterns are valid globs")
 }
 
-pub fn file_lengths(root: &Path) -> Vec<(PathBuf, usize)> {
+/// Paths, relative to `root`, of the working tree files worth analysing.
+pub fn walk(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     WalkBuilder::new(root)
         .overrides(ignored(root))
         .build()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
-        .filter_map(|entry| {
-            let lines = line_count(&fs::read(entry.path()).ok()?)?;
-            let path = entry.path().strip_prefix(root).ok()?.to_path_buf();
+        .filter_map(move |entry| Some(entry.path().strip_prefix(root).ok()?.to_path_buf()))
+}
+
+pub fn file_lengths(root: &Path) -> Vec<(PathBuf, usize)> {
+    walk(root)
+        .filter_map(|path| {
+            let lines = line_count(&fs::read(root.join(&path)).ok()?)?;
             Some((path, lines))
         })
         .collect()
