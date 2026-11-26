@@ -166,6 +166,8 @@ struct Shape {
     functions: usize,
     /// Functions whose body is only values, like `fn name() -> &str { "CSS" }`.
     value_functions: usize,
+    /// The text of a match arm's pattern, for the match to compare.
+    pattern: Option<u64>,
 }
 
 impl Fingerprinter<'_> {
@@ -186,6 +188,7 @@ impl Fingerprinter<'_> {
             values_only: !node.is_named(),
             functions: 0,
             value_functions: 0,
+            pattern: None,
         };
 
         if self.lang.identifiers().contains(&kind) {
@@ -224,11 +227,18 @@ impl Fingerprinter<'_> {
         let mut values_only = true;
         let mut functions = 0;
         let mut value_functions = 0;
+        let mut pattern_text = None;
         // Grammars name a function's parts with these fields. Loops and
         // classes have a body but no parameters.
         let body = node
             .child_by_field_name("parameters")
             .and_then(|_| node.child_by_field_name("body"));
+        let pattern = self
+            .lang
+            .patterns()
+            .iter()
+            .find(|(pattern_kind, _)| *pattern_kind == kind)
+            .and_then(|(_, field)| node.child_by_field_name(field));
         let mut cursor = node.walk();
         // Comments are extras, and skipping them means a copy with its
         // comments edited still matches.
@@ -245,6 +255,23 @@ impl Fingerprinter<'_> {
             values_only &= shape.values_only;
             functions += shape.functions;
             value_functions += shape.value_functions;
+            // Matching another enum's variants dispatches on something else,
+            // so two lookup tables of the same shape aren't copies. The match
+            // compares its arms' patterns rather than each arm, so arms with
+            // the same body in one match are still copies of each other.
+            if let Some(words) = shape.pattern {
+                words.hash(&mut hasher);
+                words.hash(&mut with_values);
+            }
+            if pattern.is_some_and(|pattern| pattern.id() == child.id()) {
+                let mut words = DefaultHasher::new();
+                child
+                    .utf8_text(self.source)
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .for_each(|word| word.hash(&mut words));
+                pattern_text = Some(words.finish());
+            }
             if body.is_some_and(|body| body.id() == child.id()) {
                 functions += 1;
                 if shape.values_only && shape.literal_bytes > 0 {
@@ -308,6 +335,7 @@ impl Fingerprinter<'_> {
             values_only,
             functions,
             value_functions,
+            pattern: pattern_text,
         }
     }
 }

@@ -36,4 +36,8 @@ impl Language for Rust {
             "boolean_literal",
         ]
     }
+
+    fn patterns(&self) -> &'static [(&'static str, &'static str)] {
+        &[("match_arm", "pattern")]
+    }
 }

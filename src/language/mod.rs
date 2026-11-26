@@ -33,6 +33,13 @@ pub trait Language: Sync {
     fn keywords(&self) -> &'static [&'static str] {
         &[]
     }
+
+    /// Where values are matched against patterns, as a node kind and the field
+    /// holding its pattern. Duplicate detection compares the names and values
+    /// in patterns.
+    fn patterns(&self) -> &'static [(&'static str, &'static str)] {
+        &[]
+    }
 }
 
 pub static ALL: &[&dyn Language] = &[
