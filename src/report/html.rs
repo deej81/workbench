@@ -17,6 +17,9 @@ const TOP: f64 = 8.0;
 const BOTTOM: f64 = 24.0;
 /// Next to the report, so its relative links work when opened from disk.
 const PAGES_DIR: &str = "report-files";
+/// Marks a pages directory as workbench's, so it can be cleared without risking
+/// an unrelated `report-files/` that happens to sit beside an `--out` path.
+const PAGES_MARKER: &str = ".workbench-pages";
 
 type Metric = fn(&Summary) -> f64;
 
@@ -25,6 +28,19 @@ type Metric = fn(&Summary) -> f64;
 pub fn write(report: &Report, out: &Path) -> io::Result<()> {
     let dir = out.parent().unwrap_or(Path::new(""));
     fs::create_dir_all(dir)?;
+    let pages_dir = dir.join(PAGES_DIR);
+    if pages_dir.exists() {
+        if !pages_dir.join(PAGES_MARKER).exists() {
+            return Err(io::Error::other(format!(
+                "{} exists but wasn't created by workbench; remove it or choose another --out",
+                pages_dir.display()
+            )));
+        }
+        // Files that drop out of the report would otherwise keep unlinked pages.
+        fs::remove_dir_all(&pages_dir)?;
+    }
+    fs::create_dir_all(&pages_dir)?;
+    fs::write(pages_dir.join(PAGES_MARKER), "")?;
     let pages = report.highlighted_files();
     let links = Links {
         pages: &pages,
@@ -144,13 +160,18 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
         );
         fact("Hotspot score", file.score().to_string());
     }
-    fact("Peak lines", file.peak().to_string());
-    html.push_str("</table>\n<div class=\"charts\">\n<div><h3>Lines</h3>\n");
-    html.push_str(&chart(
-        &report.commits,
-        &version_points(&report.commits, file.versions),
-    ));
-    html.push_str("</div>\n</div>\n");
+    if file.committed() {
+        fact("Peak lines", file.peak().to_string());
+        html.push_str("</table>\n<div class=\"charts\">\n<div><h3>Lines</h3>\n");
+        html.push_str(&chart(
+            &report.commits,
+            &version_points(&report.commits, file.versions),
+        ));
+        html.push_str("</div>\n</div>\n");
+    } else {
+        fact("History", "Not committed yet".to_string());
+        html.push_str("</table>\n");
+    }
     if !file.dupes.is_empty() {
         html.push_str(&dupes_table(file.dupes.iter().copied(), links));
     }

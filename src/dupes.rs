@@ -177,7 +177,8 @@ impl Fingerprinter<'_> {
             // A query is what a database call does, so two calls running
             // different queries aren't copies.
             if is_sql(text) {
-                text.split_whitespace().for_each(|word| word.hash(&mut hasher));
+                text.split_whitespace()
+                    .for_each(|word| word.hash(&mut hasher));
             }
             return leaf(hasher);
         }
@@ -234,9 +235,14 @@ fn is_sql(text: &str) -> bool {
         .map(str::to_ascii_lowercase)
         .collect();
     let has = |word: &str| words.iter().any(|w| w == word);
-    [("select", "from"), ("insert", "into"), ("update", "set"), ("delete", "from")]
-        .iter()
-        .any(|(verb, clause)| has(verb) && has(clause))
+    [
+        ("select", "from"),
+        ("insert", "into"),
+        ("update", "set"),
+        ("delete", "from"),
+    ]
+    .iter()
+    .any(|(verb, clause)| has(verb) && has(clause))
 }
 
 #[cfg(test)]

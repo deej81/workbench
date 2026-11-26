@@ -115,6 +115,8 @@ pub fn file(report: &Report, file: &FileReport) -> String {
             file.peak(),
             file.versions.iter().filter(|v| v.lines.is_some()).count()
         );
+    } else {
+        text.push_str("history   not committed yet\n");
     }
     dupes(&mut text, file.dupes.iter().copied());
     text

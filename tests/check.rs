@@ -149,3 +149,29 @@ fn compares_against_an_earlier_base() {
     let (code, out) = check(&dir, &["--base", "no-such-rev"]);
     assert_eq!((code, out.as_str()), (2, ""));
 }
+
+// Lives here for the temp-repo helpers; it's about the report, not `check`.
+#[test]
+fn report_gives_uncommitted_copies_a_page() {
+    let dir = repo("report-uncommitted");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    commit_all(&dir);
+    fs::write(dir.join("b.rs"), renamed()).unwrap();
+
+    let out = dir.join("out/report.html");
+    let status = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .args(["report", "--out"])
+        .arg(&out)
+        .current_dir(&dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let report = fs::read_to_string(&out).unwrap();
+    assert!(report.contains("href=\"report-files/b.rs.html\""));
+    let page = fs::read_to_string(dir.join("out/report-files/b.rs.html")).unwrap();
+    assert!(page.contains("Not committed yet"));
+    assert!(!page.contains("<svg"));
+    assert!(page.contains("href=\"../report-files/a.rs.html\""));
+}

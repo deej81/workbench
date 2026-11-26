@@ -120,6 +120,38 @@ fn report_writes_file_pages_for_every_link() {
     }
 }
 
+#[test]
+fn report_replaces_stale_pages_but_not_unrelated_directories() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/plug");
+    let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plug-stale");
+    let _ = fs::remove_dir_all(&out_dir);
+    let out = out_dir.join("report.html");
+    let report = || {
+        Command::new(env!("CARGO_BIN_EXE_workbench"))
+            .args(["report", "--out"])
+            .arg(&out)
+            .current_dir(&dir)
+            .output()
+            .expect("failed to run workbench")
+    };
+
+    let unrelated = out_dir.join("report-files/notes.txt");
+    fs::create_dir_all(unrelated.parent().unwrap()).unwrap();
+    fs::write(&unrelated, "mine").unwrap();
+    let output = report();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("wasn't created by workbench"));
+    assert_eq!(fs::read_to_string(&unrelated).unwrap(), "mine");
+
+    fs::remove_dir_all(out_dir.join("report-files")).unwrap();
+    assert!(report().status.success());
+    let stale = out_dir.join("report-files/lib/gone.ex.html");
+    fs::write(&stale, "old").unwrap();
+    assert!(report().status.success());
+    assert!(!stale.exists());
+    assert!(out_dir.join("report-files/lib/plug/conn.ex.html").exists());
+}
+
 fn hrefs(html: &str) -> impl Iterator<Item = &str> {
     html.split("href=\"")
         .skip(1)

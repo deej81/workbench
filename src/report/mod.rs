@@ -1,8 +1,10 @@
 use std::collections::{BTreeSet, HashMap};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::dupes::{self, Group};
+use crate::files;
 use crate::history::{self, Commit, History, Version};
 use crate::language;
 use crate::stats::{self, Summary};
@@ -27,6 +29,9 @@ pub struct Report {
     pub hotspots: Vec<Hotspot>,
     pub groups: Vec<Group>,
     versions: HashMap<PathBuf, Vec<Version>>,
+    /// Line counts of files with duplicate copies that aren't in HEAD yet, so
+    /// they can still be reported on without history.
+    uncommitted: HashMap<PathBuf, usize>,
 }
 
 pub struct Section {
@@ -69,6 +74,10 @@ pub struct FileReport<'a> {
 impl FileReport<'_> {
     pub fn score(&self) -> usize {
         self.lines * self.changes
+    }
+
+    pub fn committed(&self) -> bool {
+        !self.versions.is_empty()
     }
 
     pub fn peak(&self) -> usize {
@@ -150,6 +159,22 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     }];
     sections.extend(languages);
 
+    let versions = history.into_versions();
+    let uncommitted = groups
+        .iter()
+        .flat_map(|g| &g.copies)
+        .filter(|copy| {
+            versions
+                .get(&copy.path)
+                .and_then(|v| v.last())
+                .is_none_or(|v| v.lines.is_none())
+        })
+        .filter_map(|copy| {
+            let lines = files::line_count(&fs::read(root.join(&copy.path)).ok()?)?;
+            Some((copy.path.clone(), lines))
+        })
+        .collect();
+
     Ok(Report {
         name: root
             .file_name()
@@ -159,7 +184,8 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         sections,
         hotspots,
         groups,
-        versions: history.into_versions(),
+        versions,
+        uncommitted,
     })
 }
 
@@ -174,10 +200,17 @@ impl Section {
 
 impl Report {
     /// `None` unless `path`, relative to the repo root, is a file workbench
-    /// analyses at HEAD.
+    /// analyses at HEAD, or an uncommitted file holding a duplicate copy.
     pub fn file(&self, path: &Path) -> Option<FileReport<'_>> {
-        let (path, versions) = self.versions.get_key_value(path)?;
-        let lines = versions.last()?.lines?;
+        let (path, versions, lines) = match self.versions.get_key_value(path) {
+            Some((path, versions)) if versions.last().is_some_and(|v| v.lines.is_some()) => {
+                (path, versions.as_slice(), versions.last()?.lines?)
+            }
+            _ => {
+                let (path, lines) = self.uncommitted.get_key_value(path)?;
+                (path, &[][..], *lines)
+            }
+        };
         let rank = self.hotspots.iter().position(|h| h.path == *path);
         Some(FileReport {
             path,
@@ -194,8 +227,7 @@ impl Report {
         })
     }
 
-    /// Files shown in any section's tables that have a `FileReport`. Copies only
-    /// in the working tree have no history, so they're left out.
+    /// Files shown in any section's tables that have a `FileReport`.
     pub fn highlighted_files(&self) -> BTreeSet<&Path> {
         self.sections
             .iter()
