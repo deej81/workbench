@@ -418,13 +418,16 @@ impl<'a> Fingerprinter<'a> {
             self.record_filters(&run);
         }
         // A key holding a value is a row of data, like `unit: "Zeichen"`, so
-        // the key is data too. A key holding code stays structure.
+        // the key counts as data too. A key holding code stays structure. The
+        // key still names a setting, like `validate_unique: false`, and code
+        // setting other options does something else, so it's compared even
+        // where values aren't.
         if let Some(key) = key.filter(|_| value_is_data) {
             literal_bytes += key_bytes;
             values_only = true;
-            key.utf8_text(self.source)
-                .unwrap_or_default()
-                .hash(&mut with_values);
+            let name = key.utf8_text(self.source).unwrap_or_default();
+            name.hash(&mut hasher);
+            name.hash(&mut with_values);
         }
         // A query builder like `select_orders!("WHERE o.id = ?")` picks the
         // table by its name, so the same clause on another table is another

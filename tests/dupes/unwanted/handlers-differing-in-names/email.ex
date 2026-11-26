@@ -1,4 +1,7 @@
-# Two form handlers that differ only in which field they validate.
+# Two form handlers share a pipeline, but each one's substance is the changeset
+# function and its options. The shared tail is framework boilerplate, and a
+# merged helper would have to take both as arguments, hiding them from the
+# handler.
 
 defmodule ShopWeb.Settings do
   def handle_event("validate_email", params, socket) do
