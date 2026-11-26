@@ -1,5 +1,9 @@
+mod css;
 mod elixir;
+mod javascript;
+mod markdown;
 mod rust;
+mod shell;
 mod typescript;
 
 use std::path::Path;
@@ -11,7 +15,15 @@ pub trait Language: Sync {
     fn extensions(&self) -> &'static [&'static str];
 }
 
-pub static ALL: &[&dyn Language] = &[&rust::Rust, &typescript::TypeScript, &elixir::Elixir];
+pub static ALL: &[&dyn Language] = &[
+    &rust::Rust,
+    &typescript::TypeScript,
+    &javascript::JavaScript,
+    &elixir::Elixir,
+    &css::Css,
+    &shell::Shell,
+    &markdown::Markdown,
+];
 
 pub fn for_path(path: &Path) -> Option<&'static dyn Language> {
     let ext = path.extension()?.to_str()?;
@@ -43,7 +55,8 @@ mod tests {
             assert!(
                 fixtures
                     .lines()
-                    .any(|line| line.split_whitespace().nth(1) == Some(lang.name())),
+                    .filter_map(|line| line.split_whitespace().nth(1))
+                    .any(|langs| langs.split(',').any(|name| name == lang.name())),
                 "{} has no fixture repo in fixtures.txt",
                 lang.name()
             );
@@ -52,7 +65,7 @@ mod tests {
 
     #[test]
     fn unknown_files_have_no_language() {
-        assert_eq!(name_for("README.md"), None);
+        assert_eq!(name_for("notes.txt"), None);
         assert_eq!(name_for("Makefile"), None);
     }
 }

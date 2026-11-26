@@ -21,3 +21,4 @@ Longest files
 
 By language          files  median     mean    max
   Elixir               77     140    254.7   2051
+  Markdown              4     318    315.0    600

@@ -2,9 +2,9 @@
 source: tests/fixtures.rs
 expression: "run_on_fixture(\"ripgrep\")"
 ---
-File length (215 files)
-  median  107
-  mean    356.4
+File length (203 files)
+  median  97
+  mean    351.0
   max     8153
 
 Longest files
@@ -17,7 +17,9 @@ Longest files
     1726  crates/ignore/src/dir.rs
     1658  crates/core/flags/hiargs.rs
     1641  crates/searcher/src/searcher/glue.rs
-    1611  benchsuite/runs/2016-09-20-ubuntu1604-ec2/raw.csv
+    1462  crates/globset/src/lib.rs
 
 By language          files  median     mean    max
   Rust                105     222    557.4   8153
+  Shell                 3     107    283.0    713
+  Markdown             23      37    234.4   1971

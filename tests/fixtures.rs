@@ -28,3 +28,18 @@ fn zod() {
 fn plug() {
     insta::assert_snapshot!(run_on_fixture("plug"));
 }
+
+#[test]
+fn report() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/plug");
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plug-report.html");
+    let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .args(["report", "--out"])
+        .arg(&out)
+        .current_dir(&dir)
+        .output()
+        .expect("failed to run workbench");
+    assert!(output.status.success());
+    let html = std::fs::read_to_string(&out).expect("report was not written");
+    assert!(html.contains("<svg"));
+}

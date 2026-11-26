@@ -2,9 +2,9 @@
 source: tests/fixtures.rs
 expression: "run_on_fixture(\"zod\")"
 ---
-File length (649 files)
-  median  72
-  mean    197.0
+File length (621 files)
+  median  80
+  mean    205.5
   max     5309
 
 Longest files
@@ -21,3 +21,7 @@ Longest files
 
 By language          files  median     mean    max
   TypeScript          517      83    201.6   5309
+  JavaScript            7      30     62.3    271
+  CSS                   2    90.5     90.5    115
+  Shell                 1      14     14.0     14
+  Markdown             46   174.5    458.2   3608
