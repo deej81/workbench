@@ -26,7 +26,7 @@ Duplicated code
 
 `new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
 
-Duplication is fine when the copies are meant to evolve independently, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
+Duplication is fine when the copies can drift apart without anything breaking, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
 
 ## When asked what to refactor
 
@@ -41,11 +41,9 @@ The report is a list of things to look at, not a to-do list. Sort each finding i
 
 Read the `differs in` line first. It names what differs between the copies, often enough to rule a match out without opening both files. `identical` copies in different modules are the strongest candidates.
 
-A group is worth refactoring when:
+The key test is accidental drift: if one copy changed and the others didn't, would something break? If a fix or a rule change in one copy must reach the others, the duplication matters, wherever the copies sit. If the copies can safely diverge, leave them.
 
-- the copies sit in different modules,
-- a shared function would have a name that means something in this domain, and
-- the copies will change together, so fixing a bug in one means fixing it in the others.
+Other signs a group is worth refactoring: the copies sit in different modules, and a shared function would have a name that means something in this domain.
 
 Usually noise:
 
