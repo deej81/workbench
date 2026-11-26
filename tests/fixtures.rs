@@ -99,6 +99,7 @@ fn report_writes_file_pages_for_every_link() {
 
     let report = fs::read_to_string(&out).expect("report was not written");
     assert!(report.contains("<svg"));
+    assert!(report.contains("<summary>Show code</summary>"));
     let mut pages = BTreeSet::new();
     for href in hrefs(&report) {
         let page = out_dir.join(percent_decode(href));

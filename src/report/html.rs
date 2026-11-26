@@ -121,7 +121,7 @@ fn render(report: &Report, links: &Links) -> String {
             html.push_str(&hotspots_table(&section.hotspots, links));
         }
         if !section.dupes.is_empty() {
-            html.push_str(&dupes_table(&section.dupes, links));
+            html.push_str(&dupes_table(report, &section.dupes, links));
         }
         html.push_str("<div class=\"charts\">\n");
         for (title, metric) in metrics {
@@ -181,7 +181,7 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
         html.push_str("</table>\n");
     }
     if !file.dupes.is_empty() {
-        html.push_str(&dupes_table(file.dupes.iter().copied(), links));
+        html.push_str(&dupes_table(report, file.dupes.iter().copied(), links));
     }
     page(&format!("{path} · {name} · workbench"), &html)
 }
@@ -214,6 +214,14 @@ a {{ color: inherit; text-decoration-color: var(--axis); }}
 table {{ border-collapse: collapse; margin: 0 0 1.25rem; font-size: 0.85rem; width: 100%; }}
 td, th {{ padding: 0.2rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }}
 th {{ text-align: left; font-weight: 500; }}
+tr:has(+ tr.code) td {{ border-bottom: none; }}
+summary {{ cursor: pointer; color: var(--muted); }}
+pre {{ overflow-x: auto; background: var(--grid); padding: 0.5rem 0.75rem; border-radius: 4px; margin: 0.25rem 0; font-size: 0.8rem; line-height: 1.35; }}
+.copies p {{ margin: 0.5rem 0 0; }}
+.pair {{ display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }}
+.pair > div {{ min-width: 0; }}
+.pair pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
+@media (max-width: 700px) {{ .pair {{ grid-template-columns: 1fr; }} }}
 .num {{ text-align: right; padding-left: 1rem; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }}
 svg {{ width: 100%; height: auto; }}
 svg text {{ font-size: 12px; }}
@@ -248,7 +256,11 @@ fn hotspots_table(hotspots: &[Hotspot], links: &Links) -> String {
     html
 }
 
-fn dupes_table<'a>(groups: impl IntoIterator<Item = &'a Group>, links: &Links) -> String {
+fn dupes_table<'a>(
+    report: &Report,
+    groups: impl IntoIterator<Item = &'a Group>,
+    links: &Links,
+) -> String {
     let mut html = String::from("<h3>Duplicated code</h3>\n<table>\n");
     html.push_str(
         "<tr><th>Copies</th><th class=\"num\">Lines</th><th class=\"num\">Duplicated</th></tr>\n",
@@ -274,6 +286,33 @@ fn dupes_table<'a>(groups: impl IntoIterator<Item = &'a Group>, links: &Links) -
             group.lines(),
             group.duplicated_lines()
         );
+        let snippets = report.snippets(group);
+        if !snippets.is_empty() {
+            let pair = if snippets.len() == 2 { " pair" } else { "" };
+            let _ = write!(
+                html,
+                "<tr class=\"code\"><td colspan=\"3\"><details><summary>Show code</summary><div class=\"copies{pair}\">"
+            );
+            for (copy, code) in group.copies.iter().zip(snippets) {
+                let _ = write!(
+                    html,
+                    "<div><p class=\"meta\">{}:{}-{}</p><pre><code>{}</code></pre></div>",
+                    escape(&copy.path.to_string_lossy()),
+                    copy.lines.start(),
+                    copy.lines.end(),
+                    escape(code)
+                );
+            }
+            html.push_str("</div>");
+            if group.copies.len() > snippets.len() {
+                let _ = write!(
+                    html,
+                    "<p class=\"meta\">+{} more copies with the same structure.</p>",
+                    group.copies.len() - snippets.len()
+                );
+            }
+            html.push_str("</details></td></tr>\n");
+        }
     }
     html.push_str("</table>\n");
     html

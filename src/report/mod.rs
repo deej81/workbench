@@ -13,6 +13,8 @@ pub mod html;
 pub mod text;
 
 const TOP_FILES: usize = 5;
+// Enough to compare by eye; groups with dozens of copies would swamp the page.
+pub const SHOWN_COPIES: usize = 4;
 // Measured back from the HEAD commit rather than now, so the fixture reports
 // don't change as time passes.
 pub const CHANGE_WINDOW_DAYS: i64 = 90;
@@ -32,6 +34,9 @@ pub struct Report {
     /// Line counts of files with duplicate copies that aren't in HEAD yet, so
     /// they can still be reported on without history.
     uncommitted: HashMap<PathBuf, usize>,
+    /// The code of the first few copies in each group, by fingerprint, so people
+    /// can compare them without opening the files.
+    snippets: HashMap<u64, Vec<String>>,
 }
 
 pub struct Section {
@@ -175,6 +180,30 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         })
         .collect();
 
+    let mut sources: HashMap<&Path, String> = HashMap::new();
+    let snippets = groups
+        .iter()
+        .map(|group| {
+            let code = group
+                .copies
+                .iter()
+                .take(SHOWN_COPIES)
+                .map(|copy| {
+                    let source = sources.entry(&copy.path).or_insert_with(|| {
+                        fs::read_to_string(root.join(&copy.path)).unwrap_or_default()
+                    });
+                    let lines: Vec<&str> = source
+                        .lines()
+                        .skip(copy.lines.start() - 1)
+                        .take(copy.lines.end() - copy.lines.start() + 1)
+                        .collect();
+                    dedent(&lines)
+                })
+                .collect();
+            (group.fingerprint, code)
+        })
+        .collect();
+
     Ok(Report {
         name: root
             .file_name()
@@ -186,6 +215,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         groups,
         versions,
         uncommitted,
+        snippets,
     })
 }
 
@@ -227,6 +257,13 @@ impl Report {
         })
     }
 
+    /// The code of up to `SHOWN_COPIES` of the group's copies, in copy order.
+    pub fn snippets(&self, group: &Group) -> &[String] {
+        self.snippets
+            .get(&group.fingerprint)
+            .map_or(&[], Vec::as_slice)
+    }
+
     /// Files shown in any section's tables that have a `FileReport`.
     pub fn highlighted_files(&self) -> BTreeSet<&Path> {
         self.sections
@@ -239,6 +276,21 @@ impl Report {
             .filter(|path| self.file(path).is_some())
             .collect()
     }
+}
+
+// Copies nested in a function would otherwise start far to the right.
+fn dedent(lines: &[&str]) -> String {
+    let indent = lines
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.len() - line.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    lines
+        .iter()
+        .map(|line| line.get(indent..).unwrap_or("").trim_end())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub fn format_value(value: f64) -> String {
