@@ -161,6 +161,11 @@ struct Shape {
     sql: bool,
     /// Has a SQL literal as a direct child, like a call's arguments.
     passes_sql: bool,
+    /// Every named leaf is a literal. Punctuation and keywords are unnamed.
+    values_only: bool,
+    functions: usize,
+    /// Functions whose body is only values, like `fn name() -> &str { "CSS" }`.
+    value_functions: usize,
 }
 
 impl Fingerprinter<'_> {
@@ -178,6 +183,9 @@ impl Fingerprinter<'_> {
             literal_bytes,
             sql: false,
             passes_sql: false,
+            values_only: !node.is_named(),
+            functions: 0,
+            value_functions: 0,
         };
 
         if self.lang.identifiers().contains(&kind) {
@@ -198,6 +206,7 @@ impl Fingerprinter<'_> {
             }
             let mut shape = leaf(hasher, with_values, text.len());
             shape.sql = sql;
+            shape.values_only = true;
             return shape;
         }
         if node.child_count() == 0 {
@@ -212,6 +221,14 @@ impl Fingerprinter<'_> {
         let mut names = Vec::new();
         let mut passes_sql = false;
         let mut calls_sql = false;
+        let mut values_only = true;
+        let mut functions = 0;
+        let mut value_functions = 0;
+        // Grammars name a function's parts with these fields. Loops and
+        // classes have a body but no parameters.
+        let body = node
+            .child_by_field_name("parameters")
+            .and_then(|_| node.child_by_field_name("body"));
         let mut cursor = node.walk();
         // Comments are extras, and skipping them means a copy with its
         // comments edited still matches.
@@ -225,6 +242,15 @@ impl Fingerprinter<'_> {
             literal_bytes += shape.literal_bytes;
             passes_sql |= shape.sql;
             calls_sql |= shape.passes_sql;
+            values_only &= shape.values_only;
+            functions += shape.functions;
+            value_functions += shape.value_functions;
+            if body.is_some_and(|body| body.id() == child.id()) {
+                functions += 1;
+                if shape.values_only && shape.literal_bytes > 0 {
+                    value_functions += 1;
+                }
+            }
             if self.lang.identifiers().contains(&child.kind()) {
                 names.push(child.utf8_text(self.source).unwrap_or_default());
             }
@@ -239,7 +265,12 @@ impl Fingerprinter<'_> {
         let structure = hasher.finish();
         let with_values = with_values.finish();
         // Mostly values means data, and data with different values isn't a copy.
-        let hash = if literal_bytes * 100 >= bytes * config::DUPES_LITERAL_PERCENT {
+        // So do functions that only return values, like a trait implemented
+        // as a name and a list, however much of the code their signatures are.
+        let only_value_functions = functions > 0 && functions == value_functions;
+        let hash = if only_value_functions
+            || literal_bytes * 100 >= bytes * config::DUPES_LITERAL_PERCENT
+        {
             with_values
         } else {
             structure
@@ -274,6 +305,9 @@ impl Fingerprinter<'_> {
             literal_bytes,
             sql: false,
             passes_sql,
+            values_only,
+            functions,
+            value_functions,
         }
     }
 }
