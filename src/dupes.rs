@@ -172,7 +172,16 @@ impl Fingerprinter<'_> {
             }
             return leaf(hasher);
         }
-        if self.lang.literals().contains(&kind) || node.child_count() == 0 {
+        if self.lang.literals().contains(&kind) {
+            let text = node.utf8_text(self.source).unwrap_or_default();
+            // A query is what a database call does, so two calls running
+            // different queries aren't copies.
+            if is_sql(text) {
+                text.split_whitespace().for_each(|word| word.hash(&mut hasher));
+            }
+            return leaf(hasher);
+        }
+        if node.child_count() == 0 {
             return leaf(hasher);
         }
 
@@ -215,6 +224,19 @@ impl Fingerprinter<'_> {
             nodes,
         }
     }
+}
+
+// Each statement needs its second keyword too, so prose like "Update branch"
+// and Elixir atoms like `:delete_all` aren't taken for queries.
+fn is_sql(text: &str) -> bool {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let has = |word: &str| words.iter().any(|w| w == word);
+    [("select", "from"), ("insert", "into"), ("update", "set"), ("delete", "from")]
+        .iter()
+        .any(|(verb, clause)| has(verb) && has(clause))
 }
 
 #[cfg(test)]
@@ -520,6 +542,33 @@ end
     fn elixir_keywords_are_structure() {
         let unless = ELIXIR_ORIGINAL.replace("if sum", "unless sum");
         assert!(find_in(&[("a.ex", ELIXIR_ORIGINAL), ("b.ex", &unless)]).is_empty());
+    }
+
+    #[test]
+    fn different_sql_queries_are_not_copies() {
+        let query = r#"async fn set_dir(pool: &Pool, id: i64, dir: &str) -> Result<()> {
+    sqlx::query("UPDATE agents SET work_dir = ? WHERE id = ?")
+        .bind(dir)
+        .bind(id)
+        .bind(1)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+"#;
+        let other = query.replace("UPDATE agents SET work_dir", "DELETE FROM pairing WHERE");
+        let reformatted = query.replace("SET work_dir", "SET\n        work_dir");
+        assert!(find_in(&[("a.rs", query), ("b.rs", &other)]).is_empty());
+        assert_eq!(find_in(&[("a.rs", query), ("b.rs", &reformatted)]).len(), 1);
+    }
+
+    #[test]
+    fn only_statements_are_sql() {
+        assert!(is_sql("\"SELECT * FROM agents\""));
+        assert!(is_sql("`delete from pairing where id = ${id}`"));
+        assert!(!is_sql("\"Update branch\""));
+        assert!(!is_sql("on_delete:"));
+        assert!(!is_sql(":delete_all"));
     }
 
     #[test]
