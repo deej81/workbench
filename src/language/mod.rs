@@ -1,0 +1,44 @@
+mod elixir;
+mod rust;
+mod typescript;
+
+use std::path::Path;
+
+/// A strategy for analysing one language. Language-specific behaviour, such as
+/// parsing or collecting compiler warnings, is added here as methods.
+pub trait Language: Sync {
+    fn name(&self) -> &'static str;
+    fn extensions(&self) -> &'static [&'static str];
+}
+
+pub static ALL: &[&dyn Language] = &[&rust::Rust, &typescript::TypeScript, &elixir::Elixir];
+
+pub fn for_path(path: &Path) -> Option<&'static dyn Language> {
+    let ext = path.extension()?.to_str()?;
+    ALL.iter()
+        .copied()
+        .find(|lang| lang.extensions().contains(&ext))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name_for(path: &str) -> Option<&'static str> {
+        for_path(Path::new(path)).map(|lang| lang.name())
+    }
+
+    #[test]
+    fn matches_by_extension() {
+        assert_eq!(name_for("src/main.rs"), Some("Rust"));
+        assert_eq!(name_for("web/app.tsx"), Some("TypeScript"));
+        assert_eq!(name_for("lib/app.ex"), Some("Elixir"));
+        assert_eq!(name_for("mix.exs"), Some("Elixir"));
+    }
+
+    #[test]
+    fn unknown_files_have_no_language() {
+        assert_eq!(name_for("README.md"), None);
+        assert_eq!(name_for("Makefile"), None);
+    }
+}

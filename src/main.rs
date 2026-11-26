@@ -5,6 +5,8 @@ use std::process::ExitCode;
 
 use ignore::WalkBuilder;
 
+mod language;
+
 const TOP_N: usize = 10;
 
 fn main() -> ExitCode {
@@ -33,7 +35,37 @@ fn main() -> ExitCode {
         println!("  {:>6}  {}", len, path.display());
     }
 
+    print_by_language(&files);
+
     ExitCode::SUCCESS
+}
+
+/// Expects `files` sorted by length, longest first.
+fn print_by_language(files: &[(PathBuf, usize)]) {
+    let mut printed_header = false;
+    for lang in language::ALL {
+        let lengths: Vec<usize> = files
+            .iter()
+            .filter(|(path, _)| language::for_path(path).is_some_and(|l| l.name() == lang.name()))
+            .map(|(_, len)| *len)
+            .collect();
+        if lengths.is_empty() {
+            continue;
+        }
+        if !printed_header {
+            println!();
+            println!("By language          files  median     mean    max");
+            printed_header = true;
+        }
+        println!(
+            "  {:<18}{:>5}{:>8}{:>9.1}{:>7}",
+            lang.name(),
+            lengths.len(),
+            median(&lengths),
+            mean(&lengths),
+            lengths[0]
+        );
+    }
 }
 
 fn find_repo_root(start: &Path) -> Option<PathBuf> {
