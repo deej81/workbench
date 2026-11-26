@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io;
 use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 
@@ -50,11 +51,13 @@ impl Group {
 
 /// Groups of structurally identical code in the working tree, most duplicated
 /// lines first.
-pub fn find(root: &Path) -> Vec<Group> {
-    group(files::walk(root, files::Check::Dupes).filter_map(|path| {
-        let source = fs::read(root.join(&path)).ok()?;
-        Some((path, source))
-    }))
+pub fn find(root: &Path) -> io::Result<Vec<Group>> {
+    Ok(group(files::walk(root, files::Check::Dupes)?.filter_map(
+        |path| {
+            let source = fs::read(root.join(&path)).ok()?;
+            Some((path, source))
+        },
+    )))
 }
 
 /// How many times each structure appears, including single copies and copies
@@ -963,7 +966,7 @@ end
     /// The folders in `dir`, each holding one case's files, by name.
     fn cases(dir: &str) -> Vec<Case> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
-        let skipped = files::ignored(&dir, files::Check::Dupes);
+        let skipped = files::ignored(&dir, files::Check::Dupes).unwrap();
         let mut cases: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .map(|entry| {

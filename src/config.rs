@@ -2,6 +2,7 @@
 // paths to skip.
 
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use toml::{Table, Value};
@@ -26,9 +27,9 @@ pub const DEFAULT_FILE: &str = include_str!("default_config.toml");
 
 /// Gitignore-style patterns for the paths a check skips: those every check
 /// skips, then those listed in its own `section`.
-pub fn ignored(root: &Path, section: &str) -> Vec<String> {
+pub fn ignored(root: &Path, section: &str) -> io::Result<Vec<String>> {
     let repo = fs::read_to_string(root.join(".workbench/config.toml")).unwrap_or_default();
-    let repo: Table = repo.parse().expect(".workbench/config.toml is valid TOML");
+    let repo: Table = repo.parse().map_err(in_file)?;
     let defaults: Table = DEFAULT_FILE
         .parse()
         .expect("the default config is valid TOML");
@@ -43,5 +44,10 @@ pub fn ignored(root: &Path, section: &str) -> Vec<String> {
             .map(str::to_string)
             .collect::<Vec<_>>()
     };
-    [patterns("ignore", "paths"), patterns(section, "ignore")].concat()
+    Ok([patterns("ignore", "paths"), patterns(section, "ignore")].concat())
+}
+
+/// An error in a repo's `.workbench/config.toml`, saying where it is.
+pub fn in_file(err: impl std::fmt::Display) -> io::Error {
+    io::Error::other(format!(".workbench/config.toml: {err}"))
 }

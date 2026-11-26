@@ -125,7 +125,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     hotspots.sort_by(|a, b| b.score().cmp(&a.score()).then(a.path.cmp(&b.path)));
     // Duplicates come from the working tree rather than HEAD, because parsing
     // reuses the same walk as `workbench dupes`.
-    let groups = dupes::find(root);
+    let groups = dupes::find(root)?;
     let group_language = |group: &Group| {
         group
             .copies

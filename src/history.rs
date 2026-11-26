@@ -77,7 +77,7 @@ impl History {
     pub fn open(root: &Path, changes_since: i64) -> io::Result<Self> {
         Ok(History {
             root: root.to_path_buf(),
-            ignored: files::ignored(root, files::Check::Metrics),
+            ignored: files::ignored(root, files::Check::Metrics)?,
             blobs: Blobs::open(root)?,
             lines_by_blob: HashMap::new(),
             changes_since,

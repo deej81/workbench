@@ -31,7 +31,7 @@ pub fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
 
     let changed = changed_lines(root, base)?;
     let at_base = dupes::copies_by_fingerprint(base_files(root, base)?.into_iter());
-    Ok(dupes::find(root)
+    Ok(dupes::find(root)?
         .into_iter()
         .filter(|group| {
             group.copies.len() > at_base.get(&group.fingerprint).copied().unwrap_or(0)
@@ -128,7 +128,7 @@ fn hunk_lines(hunk: &str) -> Option<RangeInclusive<usize>> {
 /// git so the working tree and index are left alone.
 fn base_files(root: &Path, base: &str) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
     let mut blobs = Blobs::open(root)?;
-    history::tree_files(root, &files::ignored(root, files::Check::Dupes), base)?
+    history::tree_files(root, &files::ignored(root, files::Check::Dupes)?, base)?
         .into_iter()
         .filter(|(path, _)| {
             language::for_path(path).is_some_and(|lang| lang.grammar(path).is_some())

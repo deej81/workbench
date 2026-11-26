@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use ignore::overrides::{Override, OverrideBuilder};
@@ -39,40 +40,45 @@ impl Check {
     }
 }
 
-pub fn ignored(root: &Path, check: Check) -> Override {
+pub fn ignored(root: &Path, check: Check) -> io::Result<Override> {
     let mut overrides = OverrideBuilder::new(root);
     // The repo's own lists, in `.workbench/config.toml` rather than a `.ignore`
     // file, which would hide them from ripgrep too.
-    let repo = config::ignored(root, check.section());
-    for pattern in IGNORED
-        .iter()
-        .copied()
-        .chain(repo.iter().map(String::as_str))
-    {
+    for pattern in IGNORED {
         overrides
             .add(&format!("!{pattern}"))
-            .expect("ignore patterns are valid globs");
+            .expect("built-in patterns are valid globs");
     }
-    overrides.build().expect("ignore patterns are valid globs")
+    for pattern in config::ignored(root, check.section())? {
+        overrides.add(&format!("!{pattern}")).map_err(|err| {
+            // The error would show the `!` added above, which isn't in the file.
+            let reason = match err {
+                ignore::Error::Glob { err, .. } => err,
+                err => err.to_string(),
+            };
+            config::in_file(format!("invalid pattern {pattern:?}: {reason}"))
+        })?;
+    }
+    overrides.build().map_err(config::in_file)
 }
 
 /// Paths, relative to `root`, of the working tree files worth analysing.
-pub fn walk(root: &Path, check: Check) -> impl Iterator<Item = PathBuf> + '_ {
-    WalkBuilder::new(root)
-        .overrides(ignored(root, check))
+pub fn walk(root: &Path, check: Check) -> io::Result<impl Iterator<Item = PathBuf> + '_> {
+    Ok(WalkBuilder::new(root)
+        .overrides(ignored(root, check)?)
         .build()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
-        .filter_map(move |entry| Some(entry.path().strip_prefix(root).ok()?.to_path_buf()))
+        .filter_map(move |entry| Some(entry.path().strip_prefix(root).ok()?.to_path_buf())))
 }
 
-pub fn file_lengths(root: &Path) -> Vec<(PathBuf, usize)> {
-    walk(root, Check::Metrics)
+pub fn file_lengths(root: &Path) -> io::Result<Vec<(PathBuf, usize)>> {
+    Ok(walk(root, Check::Metrics)?
         .filter_map(|path| {
             let lines = line_count(&fs::read(root.join(&path)).ok()?)?;
             Some((path, lines))
         })
-        .collect()
+        .collect())
 }
 
 pub fn line_count(bytes: &[u8]) -> Option<usize> {
@@ -111,6 +117,7 @@ mod tests {
 
     fn walked(dir: &Path, check: Check) -> Vec<String> {
         let mut paths: Vec<String> = walk(dir, check)
+            .unwrap()
             .map(|path| path.display().to_string())
             .collect();
         paths.sort();
@@ -132,6 +139,7 @@ mod tests {
         let metrics = walked(&dir, Check::Metrics);
         let dupes = walked(&dir, Check::Dupes);
         let in_history = ignored(&dir, Check::Dupes)
+            .unwrap()
             .matched("cases/d.rs", false)
             .is_ignore();
         fs::remove_dir_all(&dir).unwrap();
@@ -167,7 +175,7 @@ mod tests {
     #[test]
     fn duplicate_detection_skips_tests_and_benchmarks_by_default() {
         let dir = repo("tests", None, &[]);
-        let ignored = ignored(&dir, Check::Dupes);
+        let ignored = ignored(&dir, Check::Dupes).unwrap();
         fs::remove_dir_all(&dir).unwrap();
         let skipped = [
             "tests/a.rs",

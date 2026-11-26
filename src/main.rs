@@ -83,7 +83,13 @@ fn main() -> ExitCode {
 
 fn print_summary(root: &Path) -> ExitCode {
     println!("{PRIMER}");
-    let mut files = files::file_lengths(root);
+    let mut files = match files::file_lengths(root) {
+        Ok(files) => files,
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
     files::sort_longest_first(&mut files);
     let Some(summary) = Summary::new(files.iter().map(|(_, len)| *len).collect()) else {
         println!("No files found.");
@@ -128,7 +134,13 @@ fn print_by_language(files: &[(PathBuf, usize)]) {
 }
 
 fn print_dupes(root: &Path) -> ExitCode {
-    let groups = dupes::find(root);
+    let groups = match dupes::find(root) {
+        Ok(groups) => groups,
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
     if groups.is_empty() {
         println!("No duplicated code found.");
         return ExitCode::SUCCESS;
