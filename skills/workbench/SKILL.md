@@ -30,9 +30,9 @@ Duplication is fine when the copies can drift apart without anything breaking, o
 
 ## When asked what to refactor
 
-Run `workbench report --text`. It gives file length trends for the whole repo and for each language, then lists:
+Run `workbench report --text`. It gives file length and complexity trends for the whole repo and for each language, then lists:
 
-- **Hotspots:** files ranked by lines × changes in the last 90 days. Long files that keep changing are where refactoring pays off most.
+- **Hotspots:** files ranked by complexity × changes in the last 90 days. Complex files that keep changing are where refactoring pays off most.
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
 
 The report is a list of things to look at, not a to-do list. Sort each finding into signal or noise before acting on it. As with `check`, leave the noise and tell the user why.
@@ -66,4 +66,4 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 ## Limits
 
 - Duplicate detection covers Rust, TypeScript, JavaScript and Elixir. It finds copies with renamed identifiers and literals, not code that was rewritten with a different structure.
-- Hotspots use line count as a stand-in for complexity.
+- Complexity is total indentation, a language-neutral stand-in until code is parsed per language. It grows with length as well as nesting.

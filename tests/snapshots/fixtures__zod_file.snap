@@ -3,11 +3,12 @@ source: tests/fixtures.rs
 expression: "run_on_fixture(\"zod\", &[\"file\", \"packages/zod/src/v4/core/schemas.ts\"])"
 ---
 # packages/zod/src/v4/core/schemas.ts
-language  TypeScript
-lines     5309
-changes   47 in the last 90 days, since any rewrite
-hotspot   #1 of 301, score 249523
-history   3802 lines on 2025-05-19 → 5309 now, peak 5309, 188 versions
+language    TypeScript
+lines       5309
+complexity  7577
+changes     47 in the last 90 days, since any rewrite
+hotspot     #1 of 301, score 356119
+history     3802 lines on 2025-05-19 → 5309 now, peak 5309, 188 versions
 
 ### Duplicated code: lines × copies
 - 12 × 3: packages/zod/src/v4/core/schemas.ts:1538-1549,1581-1592,1754-1765

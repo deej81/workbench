@@ -5,7 +5,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use ignore::overrides::Override;
 
-use crate::files;
+use crate::files::{self, Measures};
 
 // A commit that removes or rewrites at least this share of a file's lines replaces
 // most of the code its earlier changes touched, so the change count starts again.
@@ -44,8 +44,8 @@ pub fn commits(root: &Path) -> io::Result<Vec<Commit>> {
     Ok(commits)
 }
 
-/// Reads file lengths at past commits. Most blobs are unchanged from one commit
-/// to the next, so each is only read and counted once.
+/// Measures files at past commits. Most blobs are unchanged from one commit to
+/// the next, so each is only read and measured once.
 ///
 /// Commits must be read oldest first, because a file counts as changed when its
 /// blob differs from the one in the commit read before.
@@ -53,7 +53,7 @@ pub struct History {
     root: PathBuf,
     ignored: Override,
     blobs: Blobs,
-    lines_by_blob: HashMap<String, Option<usize>>,
+    measures_by_blob: HashMap<String, Option<Measures>>,
     changes_since: i64,
     previous_commit: Option<String>,
     previous_blobs: HashMap<PathBuf, String>,
@@ -62,14 +62,14 @@ pub struct History {
     versions: HashMap<PathBuf, Vec<Version>>,
 }
 
-/// A path's line count from a commit until its next version. Recorded only when
+/// A path's measures from a commit until its next version. Recorded only when
 /// the blob changes, so memory grows with changes rather than commits × files.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Version {
     /// Index of the commit, in the order commits were read.
     pub commit: usize,
     /// `None` from when the path is deleted or becomes binary.
-    pub lines: Option<usize>,
+    pub measures: Option<Measures>,
 }
 
 impl History {
@@ -79,7 +79,7 @@ impl History {
             root: root.to_path_buf(),
             ignored: files::ignored(root, files::Check::Metrics)?,
             blobs: Blobs::open(root)?,
-            lines_by_blob: HashMap::new(),
+            measures_by_blob: HashMap::new(),
             changes_since,
             previous_commit: None,
             previous_blobs: HashMap::new(),
@@ -100,7 +100,7 @@ impl History {
         self.versions
     }
 
-    pub fn file_lengths(&mut self, commit: &Commit) -> io::Result<Vec<(PathBuf, usize)>> {
+    pub fn file_measures(&mut self, commit: &Commit) -> io::Result<Vec<(PathBuf, Measures)>> {
         let in_window = commit.time >= self.changes_since;
         // Diffs are only needed to spot rewrites, which only matter inside the window.
         let removed = match (&self.previous_commit, in_window) {
@@ -108,9 +108,9 @@ impl History {
             _ => HashMap::new(),
         };
         let mut blobs = HashMap::new();
-        let mut lengths = Vec::new();
+        let mut measured = Vec::new();
         for (path, blob) in tree_files(&self.root, &self.ignored, &commit.id)? {
-            if let Some(lines) = self.line_count(&blob)? {
+            if let Some(measures) = self.measure(&blob)? {
                 let previous_blob = self.previous_blobs.get(&path);
                 let changed = previous_blob.is_none_or(|b| *b != blob);
                 if changed {
@@ -119,13 +119,13 @@ impl History {
                         .or_default()
                         .push(Version {
                             commit: self.commits_read,
-                            lines: Some(lines),
+                            measures: Some(measures),
                         });
                 }
                 if in_window && changed {
                     let previous_lines = previous_blob
-                        .and_then(|b| self.lines_by_blob.get(b).copied().flatten())
-                        .unwrap_or(0);
+                        .and_then(|b| self.measures_by_blob.get(b).copied().flatten())
+                        .map_or(0, |m| m.lines);
                     let rewritten = previous_lines > 0
                         && removed.get(&path).copied().unwrap_or(0) * 100
                             >= previous_lines * REWRITE_PERCENT;
@@ -133,7 +133,7 @@ impl History {
                     *count = if rewritten { 1 } else { *count + 1 };
                 }
                 blobs.insert(path.clone(), blob);
-                lengths.push((path, lines));
+                measured.push((path, measures));
             }
         }
         for path in self.previous_blobs.keys() {
@@ -144,23 +144,23 @@ impl History {
                     .expect("read paths have versions");
                 versions.push(Version {
                     commit: self.commits_read,
-                    lines: None,
+                    measures: None,
                 });
             }
         }
         self.previous_blobs = blobs;
         self.previous_commit = Some(commit.id.clone());
         self.commits_read += 1;
-        Ok(lengths)
+        Ok(measured)
     }
 
-    fn line_count(&mut self, blob: &str) -> io::Result<Option<usize>> {
-        if let Some(&lines) = self.lines_by_blob.get(blob) {
-            return Ok(lines);
+    fn measure(&mut self, blob: &str) -> io::Result<Option<Measures>> {
+        if let Some(&measures) = self.measures_by_blob.get(blob) {
+            return Ok(measures);
         }
-        let lines = files::line_count(&self.blobs.read(blob)?);
-        self.lines_by_blob.insert(blob.to_string(), lines);
-        Ok(lines)
+        let measures = files::measure(&self.blobs.read(blob)?);
+        self.measures_by_blob.insert(blob.to_string(), measures);
+        Ok(measures)
     }
 }
 
@@ -336,7 +336,7 @@ mod tests {
 
         let mut history = History::open(&dir, 2000).unwrap();
         for commit in commits(&dir).unwrap() {
-            history.file_lengths(&commit).unwrap();
+            history.file_measures(&commit).unwrap();
         }
         fs::remove_dir_all(&dir).unwrap();
 
@@ -377,7 +377,7 @@ mod tests {
 
         let mut history = History::open(&dir, 0).unwrap();
         for commit in commits(&dir).unwrap() {
-            history.file_lengths(&commit).unwrap();
+            history.file_measures(&commit).unwrap();
         }
         fs::remove_dir_all(&dir).unwrap();
 
@@ -389,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_file_lengths_at_each_commit() {
+    fn measures_files_at_each_commit() {
         let dir = std::env::temp_dir().join(format!("workbench-history-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join(".github")).unwrap();
@@ -409,17 +409,25 @@ mod tests {
         let commits = commits(&dir).unwrap();
         assert_eq!(commits.len(), 2);
         let mut history = History::open(&dir, 0).unwrap();
-        let lengths: Vec<_> = commits
+        let measured: Vec<_> = commits
             .iter()
-            .map(|commit| history.file_lengths(commit).unwrap())
+            .map(|commit| history.file_measures(commit).unwrap())
             .collect();
         fs::remove_dir_all(&dir).unwrap();
 
-        let file = |path: &str, lines| (PathBuf::from(path), lines);
-        assert_eq!(lengths[0], vec![file("a.rs", 2), file("b.rs", 1)]);
-        assert_eq!(lengths[1], vec![file("a.rs", 2), file("b.rs", 3)]);
+        let file = |path: &str, lines| {
+            (
+                PathBuf::from(path),
+                Measures {
+                    lines,
+                    complexity: 0,
+                },
+            )
+        };
+        assert_eq!(measured[0], vec![file("a.rs", 2), file("b.rs", 1)]);
+        assert_eq!(measured[1], vec![file("a.rs", 2), file("b.rs", 3)]);
         // a.rs is unchanged, so only the new b.rs blob is read in the second commit.
-        assert_eq!(history.lines_by_blob.len(), 4);
+        assert_eq!(history.measures_by_blob.len(), 4);
     }
 
     #[test]
@@ -451,11 +459,17 @@ mod tests {
 
         let mut history = History::open(&dir, 0).unwrap();
         for commit in commits(&dir).unwrap() {
-            history.file_lengths(&commit).unwrap();
+            history.file_measures(&commit).unwrap();
         }
         fs::remove_dir_all(&dir).unwrap();
 
-        let version = |commit, lines| Version { commit, lines };
+        let version = |commit, lines: Option<usize>| Version {
+            commit,
+            measures: lines.map(|lines| Measures {
+                lines,
+                complexity: 0,
+            }),
+        };
         let expected = HashMap::from([
             (
                 PathBuf::from("a.rs"),

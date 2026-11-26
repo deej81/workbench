@@ -1,42 +1,58 @@
 use std::path::PathBuf;
 
+use crate::files::Measures;
 use crate::language;
 
 pub struct Summary {
     pub files: usize,
+    pub lines: Stats,
+    pub complexity: Stats,
+}
+
+pub struct Stats {
     pub median: f64,
     pub mean: f64,
     pub max: usize,
 }
 
 impl Summary {
-    pub fn new(mut lengths: Vec<usize>) -> Option<Self> {
-        if lengths.is_empty() {
+    pub fn new(measures: &[Measures]) -> Option<Self> {
+        if measures.is_empty() {
             return None;
         }
-        lengths.sort_unstable_by(|a, b| b.cmp(a));
         Some(Summary {
-            files: lengths.len(),
-            median: median(&lengths),
-            mean: mean(&lengths),
-            max: lengths[0],
+            files: measures.len(),
+            lines: Stats::new(measures.iter().map(|m| m.lines).collect()),
+            complexity: Stats::new(measures.iter().map(|m| m.complexity).collect()),
         })
     }
 }
 
+impl Stats {
+    /// Expects at least one value.
+    fn new(mut values: Vec<usize>) -> Self {
+        values.sort_unstable_by(|a, b| b.cmp(a));
+        Stats {
+            median: median(&values),
+            mean: mean(&values),
+            max: values[0],
+        }
+    }
+}
+
 /// One entry per language in `language::ALL`, `None` where the language has no files.
-pub fn by_language(files: &[(PathBuf, usize)]) -> Vec<Option<Summary>> {
+pub fn by_language(files: &[(PathBuf, Measures)]) -> Vec<Option<Summary>> {
     language::ALL
         .iter()
         .map(|lang| {
-            let lengths = files
+            let measures: Vec<Measures> = files
                 .iter()
                 .filter(|(path, _)| {
                     language::for_path(path).is_some_and(|l| l.name() == lang.name())
                 })
-                .map(|(_, len)| *len)
+                .map(|(_, measures)| *measures)
                 .collect();
-            Summary::new(lengths)
+            Summary::new(&measures)
         })
         .collect()
 }

@@ -1,0 +1,28 @@
+---
+source: tests/fixtures.rs
+assertion_line: 67
+expression: "run_on_fixture(\"ripgrep\", &[\"file\", \"crates/printer/src/standard.rs\"])"
+---
+# crates/printer/src/standard.rs
+language    Rust
+lines       4016
+complexity  7545
+changes     3 in the last 90 days, since any rewrite
+hotspot     #3 of 77, score 22635
+history     3390 lines on 2020-02-17 → 4016 now, peak 4016, 29 versions
+
+### Duplicated code: lines × copies
+- 18 × 2: crates/printer/src/standard.rs:606-623, crates/printer/src/summary.rs:460-477
+  differs in: Standard / Summary
+- 11 × 2: crates/printer/src/json.rs:661-671, crates/printer/src/standard.rs:725-735
+  identical
+- 9 × 2: crates/printer/src/standard.rs:837-845, crates/printer/src/summary.rs:693-701
+  identical
+- 9 × 2: crates/printer/src/standard.rs:866-874, crates/printer/src/summary.rs:725-733
+  differs in: self.standard / self.summary
+- 12 × 2: crates/printer/src/standard.rs:909-920,924-935
+  differs in: from_match / from_context, mat / ctx, SinkMatch / SinkContext, +1 more
+- 12 × 2: crates/printer/src/standard.rs:1403-1415,1415-1426
+  differs in: "WARNING: stopped searching binary file … / "binary file matches (found {:?} byte ar…
+- 6 × 2: crates/printer/src/standard.rs:1282-1287,1287-1292
+  differs in: m.start / m.end, self.end_color_match / self.start_color_match

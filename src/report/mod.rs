@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::dupes::{self, Group};
-use crate::files;
+use crate::files::{self, Measures};
 use crate::history::{self, Commit, History, Version};
 use crate::language;
 use crate::stats::{self, Summary};
@@ -31,9 +31,9 @@ pub struct Report {
     pub hotspots: Vec<Hotspot>,
     pub groups: Vec<Group>,
     versions: HashMap<PathBuf, Vec<Version>>,
-    /// Line counts of files with duplicate copies that aren't in HEAD yet, so
-    /// they can still be reported on without history.
-    uncommitted: HashMap<PathBuf, usize>,
+    /// Measures of files with duplicate copies that aren't in HEAD yet, so they
+    /// can still be reported on without history.
+    uncommitted: HashMap<PathBuf, Measures>,
     /// The code of the first few copies in each group, by fingerprint, so people
     /// can compare them without opening the files.
     snippets: HashMap<u64, Vec<String>>,
@@ -56,14 +56,13 @@ pub struct Section {
 #[derive(Clone)]
 pub struct Hotspot {
     pub path: PathBuf,
-    pub lines: usize,
+    pub complexity: usize,
     pub changes: usize,
 }
 
 impl Hotspot {
-    // Lines stand in for complexity until code is parsed.
     pub fn score(&self) -> usize {
-        self.lines * self.changes
+        self.complexity * self.changes
     }
 }
 
@@ -71,7 +70,7 @@ impl Hotspot {
 pub struct FileReport<'a> {
     pub path: &'a Path,
     pub language: Option<&'static str>,
-    pub lines: usize,
+    pub measures: Measures,
     /// Commits in the window that changed it, since any rewrite.
     pub changes: usize,
     /// 1-based position in `Report::hotspots`, if it changed in the window.
@@ -84,7 +83,7 @@ pub struct FileReport<'a> {
 
 impl FileReport<'_> {
     pub fn score(&self) -> usize {
-        self.lines * self.changes
+        self.measures.complexity * self.changes
     }
 
     pub fn committed(&self) -> bool {
@@ -94,7 +93,8 @@ impl FileReport<'_> {
     pub fn peak(&self) -> usize {
         self.versions
             .iter()
-            .filter_map(|v| v.lines)
+            .filter_map(|v| v.measures)
+            .map(|m| m.lines)
             .max()
             .unwrap_or(0)
     }
@@ -109,8 +109,9 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         language::ALL.iter().map(|_| Vec::new()).collect();
     let mut head = Vec::new();
     for commit in &commits {
-        let files = history.file_lengths(commit)?;
-        overall.push(Summary::new(files.iter().map(|(_, len)| *len).collect()));
+        let files = history.file_measures(commit)?;
+        let measures: Vec<Measures> = files.iter().map(|(_, measures)| *measures).collect();
+        overall.push(Summary::new(&measures));
         for (points, summary) in by_language.iter_mut().zip(stats::by_language(&files)) {
             points.push(summary);
         }
@@ -118,11 +119,11 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     }
     let mut hotspots: Vec<Hotspot> = head
         .into_iter()
-        .filter_map(|(path, lines)| {
+        .filter_map(|(path, measures)| {
             let changes = *history.changes().get(&path)?;
             Some(Hotspot {
                 path,
-                lines,
+                complexity: measures.complexity,
                 changes,
             })
         })
@@ -176,11 +177,11 @@ pub fn gather(root: &Path) -> io::Result<Report> {
             versions
                 .get(&copy.path)
                 .and_then(|v| v.last())
-                .is_none_or(|v| v.lines.is_none())
+                .is_none_or(|v| v.measures.is_none())
         })
         .filter_map(|copy| {
-            let lines = files::line_count(&fs::read(root.join(&copy.path)).ok()?)?;
-            Some((copy.path.clone(), lines))
+            let measures = files::measure(&fs::read(root.join(&copy.path)).ok()?)?;
+            Some((copy.path.clone(), measures))
         })
         .collect();
 
@@ -255,20 +256,20 @@ impl Report {
     /// `None` unless `path`, relative to the repo root, is a file workbench
     /// analyses at HEAD, or an uncommitted file holding a duplicate copy.
     pub fn file(&self, path: &Path) -> Option<FileReport<'_>> {
-        let (path, versions, lines) = match self.versions.get_key_value(path) {
-            Some((path, versions)) if versions.last().is_some_and(|v| v.lines.is_some()) => {
-                (path, versions.as_slice(), versions.last()?.lines?)
+        let (path, versions, measures) = match self.versions.get_key_value(path) {
+            Some((path, versions)) if versions.last().is_some_and(|v| v.measures.is_some()) => {
+                (path, versions.as_slice(), versions.last()?.measures?)
             }
             _ => {
-                let (path, lines) = self.uncommitted.get_key_value(path)?;
-                (path, &[][..], *lines)
+                let (path, measures) = self.uncommitted.get_key_value(path)?;
+                (path, &[][..], *measures)
             }
         };
         let rank = self.hotspots.iter().position(|h| h.path == *path);
         Some(FileReport {
             path,
             language: language::for_path(path).map(|l| l.name()),
-            lines,
+            measures,
             changes: rank.map_or(0, |i| self.hotspots[i].changes),
             rank: rank.map(|i| i + 1),
             versions,

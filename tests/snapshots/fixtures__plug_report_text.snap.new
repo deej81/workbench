@@ -1,0 +1,55 @@
+---
+source: tests/fixtures.rs
+assertion_line: 62
+expression: "run_on_fixture(\"plug\", &[\"report\", \"--text\"])"
+---
+# plug
+1500 commits, 2013-11-15 to 2026-11-18
+
+## All files
+files             6 → 102
+median lines      5 → 114.5
+mean lines        7.3 → 222.1
+max lines         24 → 2051
+median complexity 1.5 → 177
+mean complexity   6 → 376.7
+max complexity    28 → 3062
+
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+  11780        2945        4  test/plug/conn_test.exs
+   9186        3062        3  lib/plug/conn.ex
+   5354        2677        2  test/plug/static_test.exs
+   4028        1007        4  lib/plug/static.ex
+   2432        1216        2  test/plug/parsers_test.exs
+5 of 17 hotspots
+
+### Duplicated code: lines × copies
+- 11 × 2: lib/plug/conn.ex:862-872,1047-1057
+  differs in: update_req_header / update_resp_header, get_req_header / get_resp_header, put_req_header / put_resp_header
+- 8 × 2: lib/plug/conn.ex:831-838,1016-1023
+  differs in: delete_req_header / delete_resp_header, req_headers: / resp_headers:
+
+## Elixir
+files             5 → 77
+median lines      7 → 140
+mean lines        8.2 → 254.7
+max lines         24 → 2051
+median complexity 3 → 258
+mean complexity   7.2 → 458.3
+max complexity    28 → 3062
+
+## Markdown
+files             1 → 4
+median lines      3 → 318
+mean lines        3 → 315
+max lines         3 → 600
+median complexity 0 → 116
+mean complexity   0 → 108.5
+max complexity    0 → 197
+
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+    197         197        1  CHANGELOG.md
+
+Language sections omit entries already listed under All files.

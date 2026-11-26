@@ -3,11 +3,12 @@ source: tests/fixtures.rs
 expression: "run_on_fixture(\"plug/lib\", &[\"file\", \"plug/conn.ex\"])"
 ---
 # lib/plug/conn.ex
-language  Elixir
-lines     2051
-changes   3 in the last 90 days, since any rewrite
-hotspot   #2 of 19, score 6153
-history   518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
+language    Elixir
+lines       2051
+complexity  3062
+changes     3 in the last 90 days, since any rewrite
+hotspot     #2 of 19, score 9186
+history     518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
 
 ### Duplicated code: lines × copies
 - 11 × 2: lib/plug/conn.ex:862-872,1047-1057

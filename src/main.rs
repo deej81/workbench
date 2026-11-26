@@ -117,7 +117,7 @@ fn main() -> ExitCode {
 
 fn print_summary(root: &Path) -> ExitCode {
     println!("{PRIMER}");
-    let mut files = match files::file_lengths(root) {
+    let mut files = match files::file_measures(root) {
         Ok(files) => files,
         Err(err) => {
             eprintln!("workbench: {err}");
@@ -125,19 +125,20 @@ fn print_summary(root: &Path) -> ExitCode {
         }
     };
     files::sort_longest_first(&mut files);
-    let Some(summary) = Summary::new(files.iter().map(|(_, len)| *len).collect()) else {
+    let measures: Vec<files::Measures> = files.iter().map(|(_, measures)| *measures).collect();
+    let Some(summary) = Summary::new(&measures) else {
         println!("No files found.");
         return ExitCode::SUCCESS;
     };
 
     println!("File length ({} files)", summary.files);
-    println!("  median  {}", summary.median);
-    println!("  mean    {:.1}", summary.mean);
-    println!("  max     {}", summary.max);
+    println!("  median  {}", summary.lines.median);
+    println!("  mean    {:.1}", summary.lines.mean);
+    println!("  max     {}", summary.lines.max);
     println!();
     println!("Longest files");
-    for (path, len) in files.iter().take(LONGEST_FILES) {
-        println!("  {:>6}  {}", len, path.display());
+    for (path, measures) in files.iter().take(LONGEST_FILES) {
+        println!("  {:>6}  {}", measures.lines, path.display());
     }
 
     print_by_language(&files);
@@ -145,7 +146,7 @@ fn print_summary(root: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn print_by_language(files: &[(PathBuf, usize)]) {
+fn print_by_language(files: &[(PathBuf, files::Measures)]) {
     let mut printed_header = false;
     for (lang, summary) in language::ALL.iter().zip(stats::by_language(files)) {
         let Some(summary) = summary else {
@@ -160,9 +161,9 @@ fn print_by_language(files: &[(PathBuf, usize)]) {
             "  {:<18}{:>5}{:>8}{:>9.1}{:>7}",
             lang.name(),
             summary.files,
-            summary.median,
-            summary.mean,
-            summary.max
+            summary.lines.median,
+            summary.lines.mean,
+            summary.lines.max
         );
     }
 }

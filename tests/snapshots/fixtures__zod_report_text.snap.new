@@ -1,0 +1,104 @@
+---
+source: tests/fixtures.rs
+assertion_line: 57
+expression: "run_on_fixture(\"zod\", &[\"report\", \"--text\"])"
+---
+# zod
+2330 commits, 2020-03-07 to 2026-11-22
+
+## All files
+files             19 → 622
+median lines      31 → 80
+mean lines        50.2 → 205.4
+max lines         335 → 5309
+median complexity 28 → 70
+mean complexity   63.2 → 267.8
+max complexity    423 → 13165
+
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+ 356119        7577       47  packages/zod/src/v4/core/schemas.ts
+ 276465       13165       21  packages/zod/src/v4/classic/tests/to-json-schema.test.ts
+  76419        3639       21  packages/zod/src/v4/core/compile.ts
+  63099        3321       19  packages/zod/src/v4/classic/schemas.ts
+  38428        1478       26  packages/zod/src/v4/core/util.ts
+5 of 251 hotspots
+
+### Duplicated code: lines × copies
+- 9 × 38: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, +33 more files
+  differs in: `Yanlış dəyər: gözlənilən instanceof ${i… / `Няправільны ўвод: чакаўся instanceof ${… / `Невалиден вход: очакван instanceof ${is… / …, `Yanlış dəyər: gözlənilən ${expected}, d… / `Няправільны ўвод: чакаўся ${expected}, … / `Невалиден вход: очакван ${expected}, по… / …
+- 9 × 34: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, packages/zod/src/v4/locales/da.ts:70-78, +29 more files
+  differs in: `Yanlış dəyər: gözlənilən instanceof ${i… / `Невалиден вход: очакван instanceof ${is… / `Tipus invàlid: s'esperava instanceof ${… / …, `Yanlış dəyər: gözlənilən ${expected}, d… / `Невалиден вход: очакван ${expected}, по… / `Tipus invàlid: s'esperava ${expected}, … / …
+- 45 × 2: packages/zod/src/v4/classic/in-out.ts:1-45, packages/zod/src/v4/mini/in-out.ts:1-45
+  differs in: schemas.ZodType / schemas.ZodMiniType
+- 39 × 2: packages/resolution/src/index.mts:1-39, packages/resolution/src/index.ts:1-39
+  differs in: "Success!" / "Tests are passing"
+- 11 × 4: packages/zod/src/v4/classic/schemas.ts:1745-1755,1759-1769, packages/zod/src/v4/mini/schemas.ts:936-946,950-960
+  differs in: strictObject / looseObject, ZodObject / ZodMiniObject, core.$strict / core.$loose, +1 more
+5 of 125 groups, 2775 duplicated lines; workbench dupes lists all
+
+## TypeScript
+files             18 → 517
+median lines      31 → 83
+mean lines        52.4 → 201.6
+max lines         335 → 5309
+median complexity 28 → 82
+mean complexity   66.3 → 300.3
+max complexity    423 → 13165
+
+## Markdown
+files             1 → 46
+median lines      2 → 174.5
+mean lines        2 → 458.2
+max lines         2 → 3608
+median complexity 0 → 14.5
+mean complexity   0 → 135.1
+max complexity    0 → 1330
+
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+  16340         860       19  packages/docs/content/api.mdx
+   5538         923        6  packages/docs-v3/home.md
+   1521         507        3  packages/docs/content/packages/core.mdx
+   1330        1330        1  packages/docs-v3/README_KO.md
+   1026         114        9  packages/docs/content/basics.mdx
+5 of 30 hotspots
+
+## JavaScript
+files             18 → 7
+median lines      41 → 30
+mean lines        58.9 → 62.3
+max lines         175 → 271
+median complexity 57 → 27
+mean complexity   98.1 → 160.3
+max complexity    602 → 975
+
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+    975         975        1  packages/docs/next.config.mjs
+     41          41        1  scripts/chrome-devtools-mcp.mjs
+     27          27        1  packages/bench/typia-case/build/index.cjs
+
+## CSS
+files             2 → 2
+median lines      112.5 → 90.5
+mean lines        112.5 → 90.5
+max lines         224 → 115
+median complexity 72 → 63
+mean complexity   72 → 63
+max complexity    144 → 84
+
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+    168          84        2  packages/docs/app/global.css
+
+## Shell
+files             1 → 1
+median lines      14 → 14
+mean lines        14 → 14
+max lines         14 → 14
+median complexity 7 → 7
+mean complexity   7 → 7
+max complexity    7 → 7
+
+Language sections omit entries already listed under All files.

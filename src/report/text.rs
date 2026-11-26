@@ -23,11 +23,14 @@ pub fn report(report: &Report) -> String {
         );
     }
 
-    let metrics: [(&str, Metric); 4] = [
+    let metrics: [(&str, Metric); 7] = [
         ("files", |s| s.files as f64),
-        ("median lines", |s| s.median),
-        ("mean lines", |s| s.mean),
-        ("max lines", |s| s.max as f64),
+        ("median lines", |s| s.lines.median),
+        ("mean lines", |s| s.lines.mean),
+        ("max lines", |s| s.lines.max as f64),
+        ("median complexity", |s| s.complexity.median),
+        ("mean complexity", |s| s.complexity.mean),
+        ("max complexity", |s| s.complexity.max as f64),
     ];
     // Language sections repeat many of the overall top entries. The HTML shows
     // them again so each section stands alone, but here they only cost tokens.
@@ -59,19 +62,19 @@ pub fn report(report: &Report) -> String {
         for (label, metric) in metrics {
             let value =
                 |s: Option<&Summary>| s.map_or("0".to_string(), |s| format_value(metric(s)));
-            let _ = writeln!(text, "{label:<13}{} → {}", value(first), value(now));
+            let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
         }
         if !hotspots.is_empty() {
             let _ = writeln!(
                 text,
-                "\n### Hotspots: lines × changes in the last {CHANGE_WINDOW_DAYS} days\n  score  lines  changes  path"
+                "\n### Hotspots: complexity × changes in the last {CHANGE_WINDOW_DAYS} days\n  score  complexity  changes  path"
             );
             for hotspot in hotspots {
                 let _ = writeln!(
                     text,
-                    "{:>7}{:>7}{:>9}  {}",
+                    "{:>7}{:>12}{:>9}  {}",
                     hotspot.score(),
-                    hotspot.lines,
+                    hotspot.complexity,
                     hotspot.changes,
                     hotspot.path.display()
                 );
@@ -105,18 +108,19 @@ pub fn report(report: &Report) -> String {
 pub fn file(report: &Report, file: &FileReport) -> String {
     let mut text = format!("# {}\n", file.path.display());
     if let Some(language) = file.language {
-        let _ = writeln!(text, "language  {language}");
+        let _ = writeln!(text, "language    {language}");
     }
-    let _ = writeln!(text, "lines     {}", file.lines);
+    let _ = writeln!(text, "lines       {}", file.measures.lines);
+    let _ = writeln!(text, "complexity  {}", file.measures.complexity);
     let _ = writeln!(
         text,
-        "changes   {} in the last {CHANGE_WINDOW_DAYS} days, since any rewrite",
+        "changes     {} in the last {CHANGE_WINDOW_DAYS} days, since any rewrite",
         file.changes
     );
     if let Some(rank) = file.rank {
         let _ = writeln!(
             text,
-            "hotspot   #{rank} of {}, score {}",
+            "hotspot     #{rank} of {}, score {}",
             report.hotspots.len(),
             file.score()
         );
@@ -124,15 +128,18 @@ pub fn file(report: &Report, file: &FileReport) -> String {
     if let Some(first) = file.versions.first() {
         let _ = writeln!(
             text,
-            "history   {} lines on {} → {} now, peak {}, {} versions",
-            first.lines.unwrap_or(0),
+            "history     {} lines on {} → {} now, peak {}, {} versions",
+            first.measures.map_or(0, |m| m.lines),
             report.commits[first.commit].date,
-            file.lines,
+            file.measures.lines,
             file.peak(),
-            file.versions.iter().filter(|v| v.lines.is_some()).count()
+            file.versions
+                .iter()
+                .filter(|v| v.measures.is_some())
+                .count()
         );
     } else {
-        text.push_str("history   not committed yet\n");
+        text.push_str("history     not committed yet\n");
     }
     dupes(&mut text, file.dupes.iter().copied(), None);
     text

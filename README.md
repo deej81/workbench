@@ -6,8 +6,8 @@ Workbench is a Rust CLI that runs in a git repo and generates code quality metri
 
 Early. What works today:
 
-- File length stats (median, mean, max), overall and per language
-- Hotspots: lines × changes in the last 90 days, restarting the count after a file is rewritten
+- File length and complexity stats (median, mean, max), overall and per language. Complexity is total indentation, in levels of the file's own indent width
+- Hotspots: complexity × changes in the last 90 days, restarting the count after a file is rewritten
 - Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir
 - An HTML report charting these over the repo's git history, with a section per language
 
@@ -67,6 +67,7 @@ Function-level:
 File-level:
 
 - File length
+- Complexity (total indentation, which works for every language before it can be parsed)
 - Churn (lines added and removed over a recent window)
 - Change frequency
 - Author count

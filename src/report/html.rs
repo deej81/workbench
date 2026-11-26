@@ -6,6 +6,7 @@ use std::path::Path;
 
 use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS};
 use crate::dupes::Group;
+use crate::files::Measures;
 use crate::history::{Commit, Version};
 use crate::stats::Summary;
 
@@ -20,6 +21,7 @@ const BOTTOM: f64 = 24.0;
 const PAGES_MARKER: &str = ".workbench-pages";
 
 type Metric = fn(&Summary) -> f64;
+type Measure = fn(&Measures) -> usize;
 
 /// Writes the report to `out`, and a page for each file it highlights to a
 /// directory beside it named after the report, e.g. `report-files/`. Naming it
@@ -109,11 +111,14 @@ fn render(report: &Report, links: &Links) -> String {
         );
     }
 
-    let metrics: [(&str, Metric); 4] = [
+    let metrics: [(&str, Metric); 7] = [
         ("Files", |s| s.files as f64),
-        ("Median file length (lines)", |s| s.median),
-        ("Mean file length (lines)", |s| s.mean),
-        ("Longest file (lines)", |s| s.max as f64),
+        ("Median file length (lines)", |s| s.lines.median),
+        ("Mean file length (lines)", |s| s.lines.mean),
+        ("Longest file (lines)", |s| s.lines.max as f64),
+        ("Median file complexity", |s| s.complexity.median),
+        ("Mean file complexity", |s| s.complexity.mean),
+        ("Most complex file", |s| s.complexity.max as f64),
     ];
     for section in &report.sections {
         let _ = writeln!(html, "<h2>{}</h2>", section.name);
@@ -156,7 +161,8 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
     if let Some(language) = file.language {
         fact("Language", language.to_string());
     }
-    fact("Lines", file.lines.to_string());
+    fact("Lines", file.measures.lines.to_string());
+    fact("Complexity", file.measures.complexity.to_string());
     fact(
         &format!("Changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite"),
         file.changes.to_string(),
@@ -170,12 +176,18 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
     }
     if file.committed() {
         fact("Peak lines", file.peak().to_string());
-        html.push_str("</table>\n<div class=\"charts\">\n<div><h3>Lines</h3>\n");
-        html.push_str(&chart(
-            &report.commits,
-            &version_points(&report.commits, file.versions),
-        ));
-        html.push_str("</div>\n</div>\n");
+        html.push_str("</table>\n<div class=\"charts\">\n");
+        let measures: [(&str, Measure); 2] =
+            [("Lines", |m| m.lines), ("Complexity", |m| m.complexity)];
+        for (title, measure) in measures {
+            let _ = writeln!(html, "<div><h3>{title}</h3>");
+            html.push_str(&chart(
+                &report.commits,
+                &version_points(&report.commits, file.versions, measure),
+            ));
+            html.push_str("</div>\n");
+        }
+        html.push_str("</div>\n");
     } else {
         fact("History", "Not committed yet".to_string());
         html.push_str("</table>\n");
@@ -239,15 +251,15 @@ path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round
 
 fn hotspots_table(hotspots: &[Hotspot], links: &Links) -> String {
     let mut html = format!(
-        "<h3>Hotspots (lines × changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite)</h3>\n<table>\n"
+        "<h3>Hotspots (complexity × changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite)</h3>\n<table>\n"
     );
-    html.push_str("<tr><th>File</th><th class=\"num\">Lines</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
+    html.push_str("<tr><th>File</th><th class=\"num\">Complexity</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
     for hotspot in hotspots {
         let _ = writeln!(
             html,
             "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
             links.file(&hotspot.path, &escape(&hotspot.path.to_string_lossy())),
-            hotspot.lines,
+            hotspot.complexity,
             hotspot.changes,
             hotspot.score()
         );
@@ -318,22 +330,26 @@ fn dupes_table<'a>(
     html
 }
 
-/// Chart points for a file's line count, drawn as if it were plotted at every
+/// Chart points for one of a file's measures, drawn as if it were plotted at every
 /// commit, but with points only either side of each change to keep pages small.
-fn version_points(commits: &[Commit], versions: &[Version]) -> Vec<(i64, Option<f64>)> {
-    let lines = |v: &Version| v.lines.map(|n| n as f64);
+fn version_points(
+    commits: &[Commit],
+    versions: &[Version],
+    measure: Measure,
+) -> Vec<(i64, Option<f64>)> {
+    let value = |v: &Version| v.measures.as_ref().map(|m| measure(m) as f64);
     let mut points = Vec::new();
     let mut previous: Option<&Version> = None;
     for version in versions {
         if let Some(previous) = previous.filter(|p| p.commit + 1 < version.commit) {
-            points.push((commits[version.commit - 1].time, lines(previous)));
+            points.push((commits[version.commit - 1].time, value(previous)));
         }
-        points.push((commits[version.commit].time, lines(version)));
+        points.push((commits[version.commit].time, value(version)));
         previous = Some(version);
     }
     if let (Some(last), Some(head)) = (previous, commits.last()) {
         if last.commit + 1 < commits.len() {
-            points.push((head.time, lines(last)));
+            points.push((head.time, value(last)));
         }
     }
     points

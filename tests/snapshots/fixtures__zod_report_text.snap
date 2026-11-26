@@ -6,18 +6,21 @@ expression: "run_on_fixture(\"zod\", &[\"report\", \"--text\"])"
 2330 commits, 2020-03-07 to 2026-11-22
 
 ## All files
-files        19 → 622
-median lines 31 → 80
-mean lines   50.2 → 205.4
-max lines    335 → 5309
+files             19 → 622
+median lines      31 → 80
+mean lines        50.2 → 205.4
+max lines         335 → 5309
+median complexity 28 → 70
+mean complexity   63.2 → 267.8
+max complexity    423 → 13165
 
-### Hotspots: lines × changes in the last 90 days
-  score  lines  changes  path
- 249523   5309       47  packages/zod/src/v4/core/schemas.ts
- 102396   4876       21  packages/zod/src/v4/classic/tests/to-json-schema.test.ts
-  55860   2940       19  packages/zod/src/v4/classic/schemas.ts
-  49938   2378       21  packages/zod/src/v4/core/compile.ts
-  34554   1329       26  packages/zod/src/v4/core/util.ts
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+ 356119        7577       47  packages/zod/src/v4/core/schemas.ts
+ 276465       13165       21  packages/zod/src/v4/classic/tests/to-json-schema.test.ts
+  76419        3639       21  packages/zod/src/v4/core/compile.ts
+  63099        3321       19  packages/zod/src/v4/classic/schemas.ts
+  38428        1478       26  packages/zod/src/v4/core/util.ts
 5 of 251 hotspots
 
 ### Duplicated code: lines × copies
@@ -34,52 +37,67 @@ max lines    335 → 5309
 5 of 125 groups, 2775 duplicated lines; workbench dupes lists all
 
 ## TypeScript
-files        18 → 517
-median lines 31 → 83
-mean lines   52.4 → 201.6
-max lines    335 → 5309
+files             18 → 517
+median lines      31 → 83
+mean lines        52.4 → 201.6
+max lines         335 → 5309
+median complexity 28 → 82
+mean complexity   66.3 → 300.3
+max complexity    423 → 13165
 
 ## Markdown
-files        1 → 46
-median lines 2 → 174.5
-mean lines   2 → 458.2
-max lines    2 → 3608
+files             1 → 46
+median lines      2 → 174.5
+mean lines        2 → 458.2
+max lines         2 → 3608
+median complexity 0 → 14.5
+mean complexity   0 → 135.1
+max complexity    0 → 1330
 
-### Hotspots: lines × changes in the last 90 days
-  score  lines  changes  path
-  68552   3608       19  packages/docs/content/api.mdx
-  17622   2937        6  packages/docs-v3/home.md
-   4080    510        8  packages/docs/content/blog/zod-4-5.mdx
-   3185    455        7  packages/docs/content/error-customization.mdx
-   3022   3022        1  packages/docs-v3/README_KO.md
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+  16340         860       19  packages/docs/content/api.mdx
+   5538         923        6  packages/docs-v3/home.md
+   1521         507        3  packages/docs/content/packages/core.mdx
+   1330        1330        1  packages/docs-v3/README_KO.md
+   1026         114        9  packages/docs/content/basics.mdx
 5 of 30 hotspots
 
 ## JavaScript
-files        18 → 7
-median lines 41 → 30
-mean lines   58.9 → 62.3
-max lines    175 → 271
+files             18 → 7
+median lines      41 → 30
+mean lines        58.9 → 62.3
+max lines         175 → 271
+median complexity 57 → 27
+mean complexity   98.1 → 160.3
+max complexity    602 → 975
 
-### Hotspots: lines × changes in the last 90 days
-  score  lines  changes  path
-    271    271        1  packages/docs/next.config.mjs
-     59     59        1  scripts/chrome-devtools-mcp.mjs
-     36     36        1  packages/bench/typia-case/build/index.cjs
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+    975         975        1  packages/docs/next.config.mjs
+     41          41        1  scripts/chrome-devtools-mcp.mjs
+     27          27        1  packages/bench/typia-case/build/index.cjs
 
 ## CSS
-files        2 → 2
-median lines 112.5 → 90.5
-mean lines   112.5 → 90.5
-max lines    224 → 115
+files             2 → 2
+median lines      112.5 → 90.5
+mean lines        112.5 → 90.5
+max lines         224 → 115
+median complexity 72 → 63
+mean complexity   72 → 63
+max complexity    144 → 84
 
-### Hotspots: lines × changes in the last 90 days
-  score  lines  changes  path
-    230    115        2  packages/docs/app/global.css
+### Hotspots: complexity × changes in the last 90 days
+  score  complexity  changes  path
+    168          84        2  packages/docs/app/global.css
 
 ## Shell
-files        1 → 1
-median lines 14 → 14
-mean lines   14 → 14
-max lines    14 → 14
+files             1 → 1
+median lines      14 → 14
+mean lines        14 → 14
+max lines         14 → 14
+median complexity 7 → 7
+mean complexity   7 → 7
+max complexity    7 → 7
 
 Language sections omit entries already listed under All files.

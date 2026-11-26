@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -6,6 +8,8 @@ use ignore::overrides::{Override, OverrideBuilder};
 use ignore::WalkBuilder;
 
 use crate::config;
+
+const TAB_WIDTH: usize = 4;
 
 // Files nobody writes by hand. They're often huge and drown out the code people do write.
 // Directory patterns use `/**` because history matching checks each file path on its own.
@@ -72,11 +76,25 @@ pub fn walk(root: &Path, check: Check) -> io::Result<impl Iterator<Item = PathBu
         .filter_map(move |entry| Some(entry.path().strip_prefix(root).ok()?.to_path_buf())))
 }
 
-pub fn file_lengths(root: &Path) -> io::Result<Vec<(PathBuf, usize)>> {
+/// What workbench measures in each file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Measures {
+    pub lines: usize,
+    pub complexity: usize,
+}
+
+pub fn measure(bytes: &[u8]) -> Option<Measures> {
+    Some(Measures {
+        lines: line_count(bytes)?,
+        complexity: complexity(bytes),
+    })
+}
+
+pub fn file_measures(root: &Path) -> io::Result<Vec<(PathBuf, Measures)>> {
     Ok(walk(root, Check::Metrics)?
         .filter_map(|path| {
-            let lines = line_count(&fs::read(root.join(&path)).ok()?)?;
-            Some((path, lines))
+            let measures = measure(&fs::read(root.join(&path)).ok()?)?;
+            Some((path, measures))
         })
         .collect())
 }
@@ -91,9 +109,40 @@ pub fn line_count(bytes: &[u8]) -> Option<usize> {
     Some(newlines + usize::from(unterminated_last_line))
 }
 
-pub fn sort_longest_first(files: &mut [(PathBuf, usize)]) {
+/// Total indentation in levels, following Tornhill: it grows with both nesting
+/// and length, and needs no parser, so it works for every language.
+fn complexity(bytes: &[u8]) -> usize {
+    let widths: Vec<usize> = bytes
+        .split(|&b| b == b'\n')
+        .filter(|line| !line.iter().all(u8::is_ascii_whitespace))
+        .map(|line| {
+            line.iter()
+                .take_while(|&&b| b == b' ' || b == b'\t')
+                .map(|&b| if b == b'\t' { TAB_WIDTH } else { 1 })
+                .sum()
+        })
+        .collect();
+    // A level is the file's most common step inwards, so files indented by two
+    // spaces score the same as those indented by four. Taking the smallest step
+    // instead would let one-space alignment, like ` * ` in block comments, set it.
+    let mut steps: HashMap<usize, usize> = HashMap::new();
+    for pair in widths.windows(2) {
+        if pair[1] > pair[0] {
+            *steps.entry(pair[1] - pair[0]).or_default() += 1;
+        }
+    }
+    let Some((level, _)) = steps
+        .into_iter()
+        .max_by_key(|&(step, count)| (count, Reverse(step)))
+    else {
+        return 0;
+    };
+    widths.iter().map(|width| width / level).sum()
+}
+
+pub fn sort_longest_first(files: &mut [(PathBuf, Measures)]) {
     // Ties are broken by path because walk order varies between filesystems.
-    files.sort_by(|(a_path, a_len), (b_path, b_len)| b_len.cmp(a_len).then(a_path.cmp(b_path)));
+    files.sort_by(|(a_path, a), (b_path, b)| b.lines.cmp(&a.lines).then(a_path.cmp(b_path)));
 }
 
 #[cfg(test)]
@@ -122,6 +171,18 @@ mod tests {
             .collect();
         paths.sort();
         paths
+    }
+
+    #[test]
+    fn complexity_counts_indentation_levels() {
+        let two_spaces = "fn a() {\n  if b {\n    c();\n\n  }\n}\n";
+        let tabs = "fn a() {\n\tif b {\n\t\tc();\n\t}\n}\n";
+        // The block comment's one-space steps don't outnumber the code's.
+        let commented = "/**\n * a\n */\nfn a() {\n    if b {\n        c();\n    }\n}\n";
+        assert_eq!(complexity(two_spaces.as_bytes()), 4);
+        assert_eq!(complexity(tabs.as_bytes()), 4);
+        assert_eq!(complexity(commented.as_bytes()), 4);
+        assert_eq!(complexity(b"a\nb\n"), 0);
     }
 
     #[test]
