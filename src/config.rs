@@ -6,3 +6,10 @@
 /// share their shape aren't copies of each other. Code is usually well under
 /// this, and 100 turns it off.
 pub const DUPES_LITERAL_PERCENT: usize = 50;
+
+/// A copy is reported only when at least this percentage of its tokens could
+/// drift apart from the other copies. Signatures and types the compiler checks,
+/// values-only bodies and calls passing parameters straight through can't.
+/// Forwarding impls and trait impls that only declare things fall well under
+/// this, and copied logic well over it. 0 turns it off.
+pub const DUPES_DRIFT_PERCENT: usize = 55;

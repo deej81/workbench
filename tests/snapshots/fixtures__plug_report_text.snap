@@ -1,5 +1,6 @@
 ---
 source: tests/fixtures.rs
+assertion_line: 62
 expression: "run_on_fixture(\"plug\", &[\"report\", \"--text\"])"
 ---
 # plug
@@ -20,11 +21,7 @@ max lines    24 → 2051
    1545    515        3  lib/plug/conn/query.ex
 
 ### Duplicated code: lines × copies
-- 24 × 3: test/plug/static_test.exs:815-838,840-863,865-888
-- 12 × 4: test/plug/session/cookie_test.exs:141-152,181-192,219-230,248-259
-- 12 × 4: test/plug/static_test.exs:387-398,412-423,425-436,438-449
-- 27 × 2: test/plug/conn_test.exs:1289-1315,1317-1343
-- 13 × 3: test/plug/csrf_protection_test.exs:275-287,289-301,336-348
+- 7 × 2: lib/plug/conn.ex:866-872,1051-1057
 
 ## Elixir
 files        5 → 77

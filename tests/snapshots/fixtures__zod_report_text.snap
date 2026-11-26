@@ -24,8 +24,8 @@ max lines    335 → 5309
 - 9 × 38: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, +33 more files
 - 9 × 34: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, packages/zod/src/v4/locales/da.ts:70-78, +29 more files
 - 12 × 22: packages/zod/src/v4/core/api.ts:96-107,113-124,130-141,201-212,218-229,235-246,267-278,284-295,301-312,318-329,335-346,352-363,369-380,386-397,403-414,420-431,437-448,454-465,471-482,488-499,505-516,522-533
-- 7 × 36: packages/zod/src/v4/locales/az.ts:6-12, packages/zod/src/v4/locales/ca.ts:6-12, packages/zod/src/v4/locales/ckb.ts:6-12, packages/zod/src/v4/locales/cs.ts:6-12, packages/zod/src/v4/locales/da.ts:6-12, +31 more files
 - 13 × 11: packages/bench/compile-vs-arktype.ts:139-151, packages/bench/compile.ts:6-18, packages/bench/init.ts:27-39,48-60,69-81, packages/bench/object-moltar-jitless.ts:14-26,28-40,42-54, packages/bench/object-moltar.ts:6-18,20-32,34-46
+- 11 × 9: packages/zod/src/v3/types.ts:804-814,827-837,837-847,847-857,857-867,867-877,974-984,1014-1024,1024-1034
 
 ## TypeScript
 files        18 → 517

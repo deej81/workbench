@@ -3,7 +3,7 @@ source: tests/fixtures.rs
 assertion_line: 42
 expression: "run_on_fixture(\"zod\", &[\"dupes\"])"
 ---
-Duplicated code (453 groups, 8221 duplicated lines)
+Duplicated code (168 groups, 3787 duplicated lines)
 
   333 duplicated lines (9 lines × 38 copies)
     packages/zod/src/v4/locales/az.ts:63-71
@@ -105,44 +105,6 @@ Duplicated code (453 groups, 8221 duplicated lines)
     packages/zod/src/v4/core/api.ts:505-516
     packages/zod/src/v4/core/api.ts:522-533
 
-  245 duplicated lines (7 lines × 36 copies)
-    packages/zod/src/v4/locales/az.ts:6-12
-    packages/zod/src/v4/locales/ca.ts:6-12
-    packages/zod/src/v4/locales/ckb.ts:6-12
-    packages/zod/src/v4/locales/cs.ts:6-12
-    packages/zod/src/v4/locales/da.ts:6-12
-    packages/zod/src/v4/locales/de.ts:6-12
-    packages/zod/src/v4/locales/en.ts:6-12
-    packages/zod/src/v4/locales/eo.ts:6-12
-    packages/zod/src/v4/locales/es.ts:6-12
-    packages/zod/src/v4/locales/fr-CA.ts:6-12
-    packages/zod/src/v4/locales/fr.ts:6-12
-    packages/zod/src/v4/locales/hr.ts:6-12
-    packages/zod/src/v4/locales/hu.ts:6-12
-    packages/zod/src/v4/locales/id.ts:6-12
-    packages/zod/src/v4/locales/is.ts:6-12
-    packages/zod/src/v4/locales/it.ts:6-12
-    packages/zod/src/v4/locales/ja.ts:6-12
-    packages/zod/src/v4/locales/ko.ts:6-12
-    packages/zod/src/v4/locales/ms.ts:6-12
-    packages/zod/src/v4/locales/nl.ts:6-12
-    packages/zod/src/v4/locales/nn.ts:6-12
-    packages/zod/src/v4/locales/no.ts:6-12
-    packages/zod/src/v4/locales/ota.ts:6-12
-    packages/zod/src/v4/locales/pl.ts:6-12
-    packages/zod/src/v4/locales/ps.ts:6-12
-    packages/zod/src/v4/locales/ro.ts:6-12
-    packages/zod/src/v4/locales/sk.ts:6-12
-    packages/zod/src/v4/locales/sl.ts:6-12
-    packages/zod/src/v4/locales/sv.ts:6-12
-    packages/zod/src/v4/locales/tk.ts:6-12
-    packages/zod/src/v4/locales/tr.ts:6-12
-    packages/zod/src/v4/locales/ur.ts:6-12
-    packages/zod/src/v4/locales/vi.ts:6-12
-    packages/zod/src/v4/locales/yo.ts:6-12
-    packages/zod/src/v4/locales/zh-CN.ts:6-12
-    packages/zod/src/v4/locales/zh-TW.ts:6-12
-
   130 duplicated lines (13 lines × 11 copies)
     packages/bench/compile-vs-arktype.ts:139-151
     packages/bench/compile.ts:6-18
@@ -155,14 +117,6 @@ Duplicated code (453 groups, 8221 duplicated lines)
     packages/bench/object-moltar.ts:6-18
     packages/bench/object-moltar.ts:20-32
     packages/bench/object-moltar.ts:34-46
-
-  126 duplicated lines (126 lines × 2 copies)
-    packages/zod/src/v3/tests/string.test.ts:41-166
-    packages/zod/src/v4/classic/tests/string.test.ts:124-249
-
-  124 duplicated lines (124 lines × 2 copies)
-    packages/zod/src/v4/core/tests/locales/be.test.ts:1-124
-    packages/zod/src/v4/core/tests/locales/ru.test.ts:1-128
 
   88 duplicated lines (11 lines × 9 copies)
     packages/zod/src/v3/types.ts:804-814
@@ -195,3 +149,31 @@ Duplicated code (453 groups, 8221 duplicated lines)
     packages/zod/src/v4/core/api.ts:687-698
     packages/zod/src/v4/core/api.ts:751-762
     packages/zod/src/v4/core/api.ts:764-775
+
+  60 duplicated lines (30 lines × 3 copies)
+    packages/bench/discriminated-union.ts:19-48
+    packages/bench/discriminated-union.ts:65-94
+    packages/bench/jit-union.ts:18-47
+
+  60 duplicated lines (5 lines × 13 copies)
+    packages/zod/src/v4/classic/schemas.ts:1271-1275
+    packages/zod/src/v4/classic/schemas.ts:1385-1389
+    packages/zod/src/v4/classic/schemas.ts:1397-1404
+    packages/zod/src/v4/classic/schemas.ts:1413-1417
+    packages/zod/src/v4/classic/schemas.ts:1426-1430
+    packages/zod/src/v4/classic/schemas.ts:1438-1442
+    packages/zod/src/v4/classic/schemas.ts:1450-1454
+    packages/zod/src/v4/classic/schemas.ts:1462-1466
+    packages/zod/src/v4/classic/schemas.ts:1866-1873
+    packages/zod/src/v4/classic/schemas.ts:2531-2535
+    packages/zod/src/v4/classic/schemas.ts:2659-2666
+    packages/zod/src/v4/classic/schemas.ts:2744-2751
+    packages/zod/src/v4/classic/schemas.ts:2796-2800
+
+  55 duplicated lines (11 lines × 6 copies)
+    packages/bench/compile-helper-scope.ts:94-104
+    packages/bench/compile-includes.ts:30-40
+    packages/bench/compile-overwrite.ts:41-51
+    packages/bench/compile-passthrough.ts:48-58
+    packages/bench/compile-passthrough.ts:136-146
+    packages/bench/compile-passthrough.ts:298-308

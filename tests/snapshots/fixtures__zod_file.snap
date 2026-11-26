@@ -11,7 +11,6 @@ hotspot   #1 of 301, score 249523
 history   3802 lines on 2025-05-19 → 5309 now, peak 5309, 188 versions
 
 ### Duplicated code: lines × copies
-- 26 × 2: packages/zod/src/v4/core/schemas.ts:5239-5264,5280-5305
 - 12 × 3: packages/zod/src/v4/core/schemas.ts:1538-1549,1581-1592,1754-1765
 - 19 × 2: packages/zod/src/v4/core/schemas.ts:1044-1062,1082-1100
 - 16 × 2: packages/zod/src/v4/core/schemas.ts:400-416,1470-1485

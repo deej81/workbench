@@ -40,6 +40,20 @@ impl Language for Elixir {
         ]
     }
 
+    // Clauses of `case`, `with`'s `else` and `fn` are all stab clauses.
+    fn patterns(&self) -> &'static [(&'static str, &'static str)] {
+        &[("stab_clause", "left")]
+    }
+
+    fn test_dirs(&self) -> &'static [&'static str] {
+        &["test"]
+    }
+
+    // ExUnit only runs files with this ending.
+    fn test_names(&self) -> &'static [&'static str] {
+        &["_test.exs"]
+    }
+
     // Elixir has no reserved words for these, the grammar parses them as calls to
     // an identifier. Without this, `if x do … end` would match `foo x do … end`.
     fn keywords(&self) -> &'static [&'static str] {

@@ -40,4 +40,24 @@ impl Language for Rust {
     fn patterns(&self) -> &'static [(&'static str, &'static str)] {
         &[("match_arm", "pattern")]
     }
+
+    fn test_dirs(&self) -> &'static [&'static str] {
+        &["tests", "benches"]
+    }
+
+    // Unit tests live beside the code, in items marked by an attribute among
+    // the ones stacked before them.
+    fn is_test_item(&self, node: tree_sitter::Node, source: &[u8]) -> bool {
+        let mut before = node.prev_sibling();
+        while let Some(sibling) = before.filter(|s| s.kind() == "attribute_item" || s.is_extra()) {
+            let text = sibling.utf8_text(source).unwrap_or_default();
+            if TEST_ATTRIBUTES.contains(&text) {
+                return true;
+            }
+            before = sibling.prev_sibling();
+        }
+        false
+    }
 }
+
+const TEST_ATTRIBUTES: &[&str] = &["#[test]", "#[cfg(test)]", "#[tokio::test]", "#[bench]"];

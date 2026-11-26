@@ -38,4 +38,12 @@ impl Language for TypeScript {
     fn literals(&self) -> &'static [&'static str] {
         javascript::LITERALS
     }
+
+    fn test_dirs(&self) -> &'static [&'static str] {
+        javascript::TEST_DIRS
+    }
+
+    fn test_names(&self) -> &'static [&'static str] {
+        javascript::TEST_NAMES
+    }
 }

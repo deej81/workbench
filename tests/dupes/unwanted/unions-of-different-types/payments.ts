@@ -1,0 +1,27 @@
+export type Payment =
+  | Card
+  | Cash
+  | Voucher
+  | GiftCard
+  | Transfer
+  | Cheque
+  | PayPal
+  | ApplePay
+  | GooglePay
+  | Klarna
+  | Afterpay
+  | Bitcoin
+  | Ether
+  | Points
+  | Credit
+  | Loan
+  | Invoice
+  | StoreCredit
+  | Coupon
+  | Refund
+  | Exchange
+  | Deposit
+  | Escrow
+  | Wire
+  | Sepa
+  | Ach;

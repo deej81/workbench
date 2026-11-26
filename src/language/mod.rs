@@ -40,6 +40,36 @@ pub trait Language: Sync {
     fn patterns(&self) -> &'static [(&'static str, &'static str)] {
         &[]
     }
+
+    /// Directories holding tests by convention, like `tests`.
+    fn test_dirs(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Parts of a file name marking it as a test by convention, like `.test.`.
+    fn test_names(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Whether `node` is test code inside a file that isn't otherwise a test.
+    fn is_test_item(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
+        false
+    }
+
+    fn is_test_file(&self, path: &Path) -> bool {
+        let in_test_dir = path.parent().is_some_and(|dir| {
+            dir.components().any(|part| {
+                self.test_dirs()
+                    .iter()
+                    .any(|test| part.as_os_str() == *test)
+            })
+        });
+        let named_test = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| self.test_names().iter().any(|test| name.contains(test)));
+        in_test_dir || named_test
+    }
 }
 
 pub static ALL: &[&dyn Language] = &[

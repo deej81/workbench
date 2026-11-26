@@ -122,6 +122,11 @@ fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> HashMap<u64, 
         let Some(lang) = language::for_path(&path) else {
             continue;
         };
+        // Tests are often written out in full on purpose, so copies in them
+        // aren't worth reporting.
+        if lang.is_test_file(&path) {
+            continue;
+        }
         let Some(grammar) = lang.grammar(&path) else {
             continue;
         };
@@ -136,6 +141,8 @@ fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> HashMap<u64, 
             source: &source,
             path: &path,
             found: &mut found,
+            params: Vec::new(),
+            contracts: 0,
         };
         fingerprinter.visit(tree.root_node());
     }
@@ -147,6 +154,13 @@ struct Fingerprinter<'a> {
     source: &'a [u8],
     path: &'a Path,
     found: &'a mut HashMap<u64, Group>,
+    /// Parameters of the functions being visited, so calls passing them
+    /// straight through can be recognised.
+    params: Vec<&'a str>,
+    /// How many trait or interface impls are around the node being visited.
+    /// Their signatures must match the contract, so the compiler keeps copies
+    /// of them in step.
+    contracts: usize,
 }
 
 struct Shape {
@@ -166,11 +180,20 @@ struct Shape {
     functions: usize,
     /// Functions whose body is only values, like `fn name() -> &str { "CSS" }`.
     value_functions: usize,
-    /// The text of a match arm's pattern, for the match to compare.
+    /// What a match arm's pattern matches, for the match to compare.
     pattern: Option<u64>,
+    /// The method a match arm delegates to, for the match to compare.
+    delegates: Option<u64>,
+    /// Only names and punctuation, or a list of them nested in itself, like
+    /// the union `A | B | C`, which parses as `(A | B) | C`.
+    names_list: bool,
+    /// Tokens that can't drift apart between copies: signatures and types the
+    /// compiler checks, values-only bodies, and calls passing parameters
+    /// straight through.
+    inert_tokens: usize,
 }
 
-impl Fingerprinter<'_> {
+impl<'a> Fingerprinter<'a> {
     fn visit(&mut self, node: Node) -> Shape {
         let kind = node.kind();
         let mut hasher = DefaultHasher::new();
@@ -189,13 +212,18 @@ impl Fingerprinter<'_> {
             functions: 0,
             value_functions: 0,
             pattern: None,
+            delegates: None,
+            names_list: !node.is_named(),
+            inert_tokens: 0,
         };
 
         if self.lang.identifiers().contains(&kind) {
             if self.lang.keywords().contains(&text) {
                 text.hash(&mut hasher);
             }
-            return leaf(hasher.clone(), hasher, 0);
+            let mut shape = leaf(hasher.clone(), hasher, 0);
+            shape.names_list = true;
+            return shape;
         }
         if self.lang.literals().contains(&kind) {
             let mut with_values = hasher.clone();
@@ -227,7 +255,10 @@ impl Fingerprinter<'_> {
         let mut values_only = true;
         let mut functions = 0;
         let mut value_functions = 0;
-        let mut pattern_text = None;
+        let mut pattern_matches = None;
+        let mut delegates = None;
+        let mut arms_delegate_to = Vec::new();
+        let mut names_list = true;
         // Grammars name a function's parts with these fields. Loops and
         // classes have a body but no parameters.
         let body = node
@@ -239,10 +270,40 @@ impl Fingerprinter<'_> {
             .iter()
             .find(|(pattern_kind, _)| *pattern_kind == kind)
             .and_then(|(_, field)| node.child_by_field_name(field));
+        let value = node.child_by_field_name("value");
+        let key = value.and_then(|_| node.child_by_field_name("key"));
+        let mut key_bytes = 0;
+        let mut value_is_data = false;
+        let mut inert_tokens = 0;
+        // A trait or interface fixes the signatures implementing it, so the
+        // compiler keeps copies of them in step. Elsewhere they can drift.
+        let checked = ["parameters", "return_type", "type_parameters", "type"].map(|field| {
+            node.child_by_field_name(field)
+                .filter(|_| self.contracts > 0)
+        });
+        let contract = implements_contract(node);
+        self.contracts += usize::from(contract);
+        let callee = node
+            .child_by_field_name("function")
+            .or_else(|| node.child_by_field_name("target"));
+        let mut callee_drift = 0;
+        let params_before = self.params.len();
+        if let Some(parameters) = node.child_by_field_name("parameters") {
+            let mut names = Vec::new();
+            self.leaves(parameters, &mut |is_name, text| {
+                if is_name {
+                    names.push(text);
+                }
+            });
+            self.params.extend(names);
+        }
         let mut cursor = node.walk();
         // Comments are extras, and skipping them means a copy with its
         // comments edited still matches.
-        for child in node.children(&mut cursor).filter(|c| !c.is_extra()) {
+        for child in node
+            .children(&mut cursor)
+            .filter(|c| !c.is_extra() && !self.lang.is_test_item(*c, self.source))
+        {
             let shape = self.visit(child);
             shape.hash.hash(&mut hasher);
             shape.with_values.hash(&mut with_values);
@@ -255,6 +316,19 @@ impl Fingerprinter<'_> {
             values_only &= shape.values_only;
             functions += shape.functions;
             value_functions += shape.value_functions;
+            names_list &= shape.names_list && (shape.nodes == 1 || child.kind() == kind);
+            if callee.is_some_and(|callee| callee.id() == child.id()) && self.has_call(child) {
+                callee_drift = shape.tokens - shape.inert_tokens;
+            }
+            if checked
+                .iter()
+                .flatten()
+                .any(|checked| checked.id() == child.id())
+            {
+                inert_tokens += shape.tokens;
+            } else {
+                inert_tokens += shape.inert_tokens;
+            }
             // Matching another enum's variants dispatches on something else,
             // so two lookup tables of the same shape aren't copies. The match
             // compares its arms' patterns rather than each arm, so arms with
@@ -263,24 +337,45 @@ impl Fingerprinter<'_> {
                 words.hash(&mut hasher);
                 words.hash(&mut with_values);
             }
+            arms_delegate_to.extend(shape.delegates);
             if pattern.is_some_and(|pattern| pattern.id() == child.id()) {
-                let mut words = DefaultHasher::new();
-                child
-                    .utf8_text(self.source)
-                    .unwrap_or_default()
-                    .split_whitespace()
-                    .for_each(|word| word.hash(&mut words));
-                pattern_text = Some(words.finish());
+                let (matched, method) = self.read_arm(node, child);
+                pattern_matches = Some(matched);
+                delegates = method;
             }
             if body.is_some_and(|body| body.id() == child.id()) {
                 functions += 1;
                 if shape.values_only && shape.literal_bytes > 0 {
                     value_functions += 1;
+                    inert_tokens += shape.tokens - shape.inert_tokens;
                 }
+            }
+            if key.is_some_and(|key| key.id() == child.id()) {
+                key_bytes = shape.bytes;
+            }
+            if value.is_some_and(|value| value.id() == child.id()) {
+                value_is_data = shape.values_only && shape.literal_bytes > 0;
             }
             if self.lang.identifiers().contains(&child.kind()) {
                 names.push(child.utf8_text(self.source).unwrap_or_default());
             }
+        }
+        // A call passing the function's own parameters straight through, like
+        // `(**self).matched(searcher, mat)`, has nothing to get wrong. What
+        // it's called on still can, when that's a chain of other calls.
+        if self.passes_params_through(node) {
+            inert_tokens = tokens - callee_drift;
+        }
+        self.params.truncate(params_before);
+        self.contracts -= usize::from(contract);
+        // A key holding a value is a row of data, like `unit: "Zeichen"`, so
+        // the key is data too. A key holding code stays structure.
+        if let Some(key) = key.filter(|_| value_is_data) {
+            literal_bytes += key_bytes;
+            values_only = true;
+            key.utf8_text(self.source)
+                .unwrap_or_default()
+                .hash(&mut with_values);
         }
         // A query builder like `select_orders!("WHERE o.id = ?")` picks the
         // table by its name, so the same clause on another table is another
@@ -288,6 +383,26 @@ impl Fingerprinter<'_> {
         if calls_sql {
             names.hash(&mut hasher);
             names.hash(&mut with_values);
+        }
+        // A match whose arms each pass the call to the variant inside, like
+        // `Disk(x) => x.path()`, is what it delegates to. One arm doing so,
+        // like `fn item -> item.price`, is just a renamable function.
+        arms_delegate_to.sort_unstable();
+        for pair in arms_delegate_to
+            .windows(2)
+            .filter(|pair| pair[0] == pair[1])
+        {
+            pair[0].hash(&mut hasher);
+            pair[0].hash(&mut with_values);
+        }
+        // A list of names is what it lists, like a union of types. Short lists
+        // like a call's arguments are renamed along with the code around them,
+        // so only lists big enough to be reported on their own count.
+        if names_list && tokens >= MIN_TOKENS {
+            self.leaves(node, &mut |_, name| {
+                name.hash(&mut hasher);
+                name.hash(&mut with_values);
+            });
         }
         let structure = hasher.finish();
         let with_values = with_values.finish();
@@ -303,7 +418,10 @@ impl Fingerprinter<'_> {
             structure
         };
 
-        if tokens >= MIN_TOKENS {
+        // Copies mostly of signatures, types and pass-through calls have little
+        // that could drift apart, so they aren't worth reporting.
+        let drifts = (tokens - inert_tokens) * 100 >= tokens * config::DUPES_DRIFT_PERCENT;
+        if tokens >= MIN_TOKENS && drifts {
             let group = self.found.entry(hash).or_insert_with(|| Group {
                 copies: Vec::new(),
                 fingerprint: hash,
@@ -335,9 +453,120 @@ impl Fingerprinter<'_> {
             values_only,
             functions,
             value_functions,
-            pattern: pattern_text,
+            pattern: pattern_matches,
+            delegates,
+            names_list,
+            inert_tokens,
         }
     }
+
+    /// The values and names `pattern` matches in `arm`, and the method the
+    /// arm delegates to, if its body is only a call on what the pattern bound,
+    /// like `x.path()`. Names the arm also uses elsewhere are bindings, like
+    /// `item` in `fn item -> item.price`, which a renamed copy would rename,
+    /// so they're left out of what the pattern matches.
+    fn read_arm(&self, arm: Node, pattern: Node) -> (u64, Option<u64>) {
+        let mut used = Vec::new();
+        let mut used_values = 0;
+        let mut cursor = arm.walk();
+        for part in arm.children(&mut cursor).filter(|c| c.id() != pattern.id()) {
+            self.leaves(part, &mut |is_name, text| {
+                if is_name {
+                    used.push(text);
+                } else {
+                    used_values += 1;
+                }
+            });
+        }
+        let mut matched = Vec::new();
+        self.leaves(pattern, &mut |is_name, text| matched.push((is_name, text)));
+
+        let mut hasher = DefaultHasher::new();
+        for (is_name, text) in &matched {
+            if !(*is_name && used.contains(text)) {
+                text.hash(&mut hasher);
+            }
+        }
+        let called: Vec<&str> = used
+            .iter()
+            .copied()
+            .filter(|name| !matched.contains(&(true, name)))
+            .collect();
+        let delegates = (used_values == 0 && called.len() == 1 && used.len() > 1).then(|| {
+            let mut method = DefaultHasher::new();
+            called[0].hash(&mut method);
+            method.finish()
+        });
+        (hasher.finish(), delegates)
+    }
+
+    fn arguments(node: Node) -> Option<Node> {
+        let mut cursor = node.walk();
+        node.child_by_field_name("arguments").or_else(|| {
+            node.children(&mut cursor)
+                .find(|child| child.kind() == "arguments")
+        })
+    }
+
+    fn has_call(&self, node: Node) -> bool {
+        let mut cursor = node.walk();
+        Self::arguments(node).is_some()
+            || node.children(&mut cursor).any(|child| self.has_call(child))
+    }
+
+    /// Whether `node` is a call whose arguments are all parameters of the
+    /// functions around it.
+    fn passes_params_through(&self, node: Node) -> bool {
+        let Some(arguments) = Self::arguments(node) else {
+            return false;
+        };
+        let mut cursor = arguments.walk();
+        let mut passed = arguments
+            .named_children(&mut cursor)
+            .filter(|a| !a.is_extra())
+            .peekable();
+        passed.peek().is_some()
+            && passed.all(|argument| {
+                self.lang.identifiers().contains(&argument.kind())
+                    && self
+                        .params
+                        .contains(&argument.utf8_text(self.source).unwrap_or_default())
+            })
+    }
+
+    /// Calls `found` with each name and value under `node`, and whether it's a
+    /// name.
+    fn leaves(&self, node: Node, found: &mut impl FnMut(bool, &'a str)) {
+        let kind = node.kind();
+        let text = || node.utf8_text(self.source).unwrap_or_default();
+        if self.lang.identifiers().contains(&kind) {
+            found(true, text());
+        } else if self.lang.literals().contains(&kind) {
+            found(false, text());
+        } else {
+            let mut cursor = node.walk();
+            for child in node.children(&mut cursor).filter(|c| !c.is_extra()) {
+                self.leaves(child, found);
+            }
+        }
+    }
+}
+
+// A Rust `impl Trait for Type`, or a TypeScript class that `implements` an
+// interface.
+fn implements_contract(node: Node) -> bool {
+    let mut cursor = node.walk();
+    node.child_by_field_name("trait").is_some()
+        || node
+            .children(&mut cursor)
+            .filter(|child| child.kind() == "class_heritage")
+            .any(|heritage| {
+                let mut cursor = heritage.walk();
+                let clauses: Vec<_> = heritage.children(&mut cursor).collect();
+                clauses
+                    .iter()
+                    .any(|clause| clause.kind() == "implements_clause")
+            })
 }
 
 // Each statement needs its second keyword too, so prose like "Update branch"
@@ -420,11 +649,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn rust() {
-        check(
-            "rs",
-            r#"fn total(items: &[Item]) -> u32 {
+    const RUST_ORIGINAL: &str = r#"fn total(items: &[Item]) -> u32 {
     let mut sum = 0;
     for item in items {
         if item.active {
@@ -437,7 +662,13 @@ mod tests {
     }
     sum
 }
-"#,
+"#;
+
+    #[test]
+    fn rust() {
+        check(
+            "rs",
+            RUST_ORIGINAL,
             r#"fn weight(parcels: &[Parcel]) -> u64 {
     let mut kg = 1;
     for p in parcels {
@@ -570,11 +801,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn javascript() {
-        check(
-            "js",
-            r#"export function total(items) {
+    const JS_ORIGINAL: &str = r#"export function total(items) {
   let sum = 0;
   for (const item of items) {
     if (item.active) {
@@ -587,7 +814,13 @@ mod tests {
   }
   return sum;
 }
-"#,
+"#;
+
+    #[test]
+    fn javascript() {
+        check(
+            "js",
+            JS_ORIGINAL,
             r#"export function weight(parcels) {
   let kg = 1;
   for (const p of parcels) {
@@ -815,5 +1048,88 @@ end
     fn languages_without_a_grammar_are_skipped() {
         let css = ".a { color: red; }\n".repeat(30);
         assert!(find_in(&[("a.css", &css), ("b.css", &css)]).is_empty());
+    }
+
+    // Tests are often written out in full on purpose, so copies in them aren't
+    // worth reporting.
+    #[test]
+    fn test_files_are_skipped() {
+        let cases = [
+            (
+                RUST_ORIGINAL,
+                ["src/a.rs", "src/b.rs"],
+                ["tests/a.rs", "crates/core/tests/b.rs"],
+            ),
+            (
+                RUST_ORIGINAL,
+                ["src/a.rs", "src/b.rs"],
+                ["benches/a.rs", "benches/b.rs"],
+            ),
+            (
+                ELIXIR_ORIGINAL,
+                ["lib/a.ex", "lib/b.ex"],
+                ["test/a_test.exs", "test/b_test.exs"],
+            ),
+            (
+                ELIXIR_ORIGINAL,
+                ["lib/a.ex", "lib/b.ex"],
+                ["test/support/a.ex", "test/b_test.exs"],
+            ),
+            (
+                TS_ORIGINAL,
+                ["src/a.ts", "src/b.ts"],
+                ["src/a.test.ts", "src/b.spec.ts"],
+            ),
+            (
+                TS_ORIGINAL,
+                ["src/a.ts", "src/b.ts"],
+                ["src/__tests__/a.ts", "src/tests/b.ts"],
+            ),
+            (
+                JS_ORIGINAL,
+                ["src/a.js", "src/b.js"],
+                ["src/a.test.js", "test/b.js"],
+            ),
+        ];
+        for (source, code, tests) in cases {
+            assert_eq!(
+                find_in(&[(code[0], source), (code[1], source)]).len(),
+                1,
+                "{code:?} are code"
+            );
+            assert!(
+                find_in(&[(tests[0], source), (tests[1], source)]).is_empty(),
+                "{tests:?} are tests"
+            );
+        }
+    }
+
+    #[test]
+    fn rust_test_items_are_skipped() {
+        for marked in [
+            format!("#[cfg(test)]\nmod tests {{\n{RUST_ORIGINAL}}}\n"),
+            format!("#[test]\n{RUST_ORIGINAL}"),
+            format!("#[cfg(test)]\n{RUST_ORIGINAL}"),
+        ] {
+            assert!(
+                find_in(&[("src/a.rs", &marked), ("src/b.rs", &marked)]).is_empty(),
+                "{marked}"
+            );
+        }
+    }
+
+    #[test]
+    fn code_beside_rust_tests_is_still_compared() {
+        let with_tests = |test: &str| {
+            format!("{RUST_ORIGINAL}\n#[cfg(test)]\nmod tests {{\n    #[test]\n    fn {test}() {{}}\n}}\n")
+        };
+        assert_eq!(
+            find_in(&[
+                ("src/a.rs", &with_tests("adds")),
+                ("src/b.rs", &with_tests("weighs"))
+            ])
+            .len(),
+            1
+        );
     }
 }

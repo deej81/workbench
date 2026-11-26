@@ -11,29 +11,10 @@ hotspot   #4 of 77, score 12048
 history   3390 lines on 2020-02-17 → 4016 now, peak 4016, 29 versions
 
 ### Duplicated code: lines × copies
-- 26 × 5: crates/printer/src/standard.rs:3057-3082,3085-3111,3323-3348,3351-3377,3380-3406
-- 24 × 4: crates/printer/src/standard.rs:2574-2597,2600-2623,2626-2650,3114-3138
-- 26 × 3: crates/printer/src/standard.rs:3409-3435,3438-3463,3466-3491
-- 11 × 5: crates/printer/src/standard.rs:1928-1938,1960-1970,1971-1981,2011-2021,2022-2032
-- 11 × 5: crates/printer/src/standard.rs:2734-2744,2755-2765,2780-2790,2804-2814,3963-3973
-- 21 × 3: crates/printer/src/standard.rs:2054-2074,2156-2177,2180-2200
-- 12 × 4: crates/printer/src/standard.rs:2834-2845,2856-2867,2883-2894,2908-2919
-- 34 × 2: crates/printer/src/standard.rs:2203-2236,2239-2274
-- 29 × 2: crates/printer/src/standard.rs:3202-3233,3266-3294
-- 28 × 2: crates/printer/src/standard.rs:3169-3199,3236-3263
-- 25 × 2: crates/printer/src/standard.rs:3702-3726,3729-3753
-- 24 × 2: crates/printer/src/standard.rs:3031-3054,3297-3320
-- 22 × 2: crates/printer/src/standard.rs:2108-2129,2132-2153
-- 22 × 2: crates/printer/src/standard.rs:2982-3003,3006-3028
-- 21 × 2: crates/printer/src/standard.rs:2398-2418,2448-2469
-- 20 × 2: crates/printer/src/standard.rs:3552-3571,3600-3619
 - 18 × 2: crates/printer/src/standard.rs:606-623, crates/printer/src/summary.rs:460-477
-- 13 × 2: crates/printer/src/standard.rs:3839-3851,3902-3914
 - 12 × 2: crates/printer/src/standard.rs:909-920,924-935
 - 12 × 2: crates/printer/src/standard.rs:1403-1415,1415-1426
-- 12 × 2: crates/printer/src/standard.rs:3810-3821,3871-3882
 - 11 × 2: crates/printer/src/json.rs:661-671, crates/printer/src/standard.rs:725-735
-- 11 × 2: crates/printer/src/standard.rs:2937-2947,2961-2971
 - 9 × 2: crates/printer/src/standard.rs:837-845, crates/printer/src/summary.rs:693-701
 - 9 × 2: crates/printer/src/standard.rs:866-874, crates/printer/src/summary.rs:725-733
 - 6 × 2: crates/printer/src/standard.rs:1282-1287,1287-1292
