@@ -5,6 +5,11 @@ way someone would want to merge. `wanted_duplicates_are_found` in
 `src/dupes.rs` checks that `workbench dupes` reports a group with a copy in
 every file of every case, and lists the cases it misses.
 
-To add a case, make a folder named after what makes it a copy, put each copy in
-its own file with the language's extension, and say why it's worth merging in a
-comment at the top of the first file. Comments don't affect detection.
+Each folder under `unwanted/` is a case of files that look alike but are fine
+as they are. `unwanted_duplicates_are_not_found` checks that no group has
+copies in two of a case's files.
+
+To add a case, make a folder named after what the files share, put each one in
+its own file with the language's extension, and say why it is or isn't worth
+merging in a comment at the top of the first file. Comments don't affect
+detection.

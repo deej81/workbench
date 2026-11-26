@@ -255,6 +255,9 @@ impl Fingerprinter<'_> {
 // Each statement needs its second keyword too, so prose like "Update branch"
 // and Elixir atoms like `:delete_all` aren't taken for queries.
 fn is_sql(text: &str) -> bool {
+    if is_sql_clause(text) {
+        return true;
+    }
     let words: Vec<String> = text
         .split(|c: char| !c.is_ascii_alphabetic())
         .map(str::to_ascii_lowercase)
@@ -268,6 +271,23 @@ fn is_sql(text: &str) -> bool {
     ]
     .iter()
     .any(|(verb, clause)| has(verb) && has(clause))
+}
+
+// Query builders and macros like `select_agents!("WHERE a.id = ?")` take only
+// the clauses that differ. The keyword must be uppercase, so prose starting
+// "Where" isn't taken for one.
+fn is_sql_clause(text: &str) -> bool {
+    let text = text.trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+    [
+        "WHERE ",
+        "JOIN ",
+        "LEFT JOIN ",
+        "INNER JOIN ",
+        "ORDER BY ",
+        "GROUP BY ",
+    ]
+    .iter()
+    .any(|clause| text.starts_with(clause))
 }
 
 #[cfg(test)]
@@ -649,23 +669,41 @@ end
         cases
     }
 
-    // Every miss is listed rather than stopping at the first, so tuning shows
-    // the whole effect of a change.
+    /// How many of a case's files the group reaching the most of them has a
+    /// copy in.
+    fn most_files_in_a_group(files: &[(PathBuf, Vec<u8>)]) -> usize {
+        group(files.iter().cloned())
+            .iter()
+            .map(|group| {
+                files
+                    .iter()
+                    .filter(|(path, _)| group.copies.iter().any(|copy| &copy.path == path))
+                    .count()
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    // Every failing case is listed rather than stopping at the first, so
+    // tuning shows the whole effect of a change.
     #[test]
     fn wanted_duplicates_are_found() {
         let missed: Vec<String> = cases("tests/dupes/wanted")
             .into_iter()
-            .filter(|(_, files)| {
-                let paths: Vec<PathBuf> = files.iter().map(|(path, _)| path.clone()).collect();
-                !group(files.clone().into_iter()).iter().any(|group| {
-                    paths
-                        .iter()
-                        .all(|path| group.copies.iter().any(|copy| &copy.path == path))
-                })
-            })
+            .filter(|(_, files)| most_files_in_a_group(files) < files.len())
             .map(|(name, _)| name)
             .collect();
         assert!(missed.is_empty(), "missed wanted duplicates: {missed:?}");
+    }
+
+    #[test]
+    fn unwanted_duplicates_are_not_found() {
+        let found: Vec<String> = cases("tests/dupes/unwanted")
+            .into_iter()
+            .filter(|(_, files)| most_files_in_a_group(files) > 1)
+            .map(|(name, _)| name)
+            .collect();
+        assert!(found.is_empty(), "found unwanted duplicates: {found:?}");
     }
 
     #[test]
@@ -675,6 +713,14 @@ end
         assert!(!is_sql("\"Update branch\""));
         assert!(!is_sql("on_delete:"));
         assert!(!is_sql(":delete_all"));
+    }
+
+    #[test]
+    fn clauses_passed_to_a_query_builder_are_sql() {
+        assert!(is_sql("\"WHERE a.id = ?\""));
+        assert!(is_sql("\"ORDER BY a.triage_id DESC, a.id\""));
+        assert!(!is_sql("\"Where should this go?\""));
+        assert!(!is_sql("\"JOINED\""));
     }
 
     #[test]
