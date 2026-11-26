@@ -16,6 +16,7 @@ File-level:
 
 - File length
 - Churn (lines added and removed over a recent window)
+- Change frequency
 - Author count
 - Compiler warnings (recorded from install onwards, not backfilled, since old commits may not build)
 - Test coverage (recorded from install onwards, as above)

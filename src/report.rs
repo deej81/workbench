@@ -3,7 +3,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::files;
 use crate::history::{self, Commit, History};
 use crate::language;
 use crate::stats::{self, Summary};
@@ -15,14 +14,30 @@ const RIGHT: f64 = 8.0;
 const TOP: f64 = 8.0;
 const BOTTOM: f64 = 24.0;
 const TOP_FILES: usize = 5;
+// Measured back from the HEAD commit rather than now, so the fixture reports
+// don't change as time passes.
+const CHANGE_WINDOW_DAYS: i64 = 90;
 
 type Metric = fn(&Summary) -> f64;
+
+#[derive(Clone)]
+struct Hotspot {
+    path: PathBuf,
+    lines: usize,
+    changes: usize,
+}
+
+impl Hotspot {
+    // Lines stand in for complexity until code is parsed.
+    fn score(&self) -> usize {
+        self.lines * self.changes
+    }
+}
 
 struct Section {
     name: &'static str,
     points: Vec<Option<Summary>>,
-    // Length is the only metric so far, so the longest files at HEAD are the ones of concern.
-    top: Vec<(PathBuf, usize)>,
+    top: Vec<Hotspot>,
 }
 
 impl Section {
@@ -36,20 +51,33 @@ impl Section {
 
 pub fn write(root: &Path, out: &Path) -> io::Result<()> {
     let commits = history::commits(root)?;
-    let mut history = History::open(root)?;
+    let head_time = commits.last().map_or(0, |c| c.time);
+    let mut history = History::open(root, head_time - CHANGE_WINDOW_DAYS * 24 * 60 * 60)?;
     let mut overall = Vec::with_capacity(commits.len());
     let mut by_language: Vec<Vec<Option<Summary>>> =
         language::ALL.iter().map(|_| Vec::new()).collect();
     let mut head = Vec::new();
     for commit in &commits {
-        let files = history.file_lengths(&commit.id)?;
+        let files = history.file_lengths(commit)?;
         overall.push(Summary::new(files.iter().map(|(_, len)| *len).collect()));
         for (points, summary) in by_language.iter_mut().zip(stats::by_language(&files)) {
             points.push(summary);
         }
         head = files;
     }
-    files::sort_longest_first(&mut head);
+    let mut hotspots: Vec<Hotspot> = head
+        .into_iter()
+        .filter_map(|(path, lines)| {
+            let changes = *history.changes().get(&path)?;
+            Some(Hotspot {
+                path,
+                lines,
+                changes,
+            })
+        })
+        .collect();
+    // Ties are broken by path so the order is deterministic.
+    hotspots.sort_by(|a, b| b.score().cmp(&a.score()).then(a.path.cmp(&b.path)));
 
     let mut languages: Vec<Section> = language::ALL
         .iter()
@@ -58,21 +86,20 @@ pub fn write(root: &Path, out: &Path) -> io::Result<()> {
         .map(|(lang, points)| Section {
             name: lang.name(),
             points,
-            top: head
+            top: hotspots
                 .iter()
-                .filter(|(path, _)| {
-                    language::for_path(path).is_some_and(|l| l.name() == lang.name())
-                })
+                .filter(|h| language::for_path(&h.path).is_some_and(|l| l.name() == lang.name()))
                 .take(TOP_FILES)
                 .cloned()
                 .collect(),
         })
         .collect();
     languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
+    hotspots.truncate(TOP_FILES);
     let mut sections = vec![Section {
         name: "All files",
         points: overall,
-        top: head.iter().take(TOP_FILES).cloned().collect(),
+        top: hotspots,
     }];
     sections.extend(languages);
 
@@ -114,8 +141,9 @@ h3 {{ font-size: 0.9rem; font-weight: 500; margin: 0 0 0.25rem; }}
 .charts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; }}
 @media (max-width: 600px) {{ .charts {{ grid-template-columns: 1fr; }} }}
 table {{ border-collapse: collapse; margin: 0 0 1.25rem; font-size: 0.85rem; width: 100%; }}
-td {{ padding: 0.2rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }}
-td.num {{ text-align: right; padding-left: 1rem; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }}
+td, th {{ padding: 0.2rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }}
+th {{ text-align: left; font-weight: 500; }}
+.num {{ text-align: right; padding-left: 1rem; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }}
 svg {{ width: 100%; height: auto; }}
 svg text {{ font-size: 12px; }}
 .grid {{ stroke: var(--grid); }}
@@ -146,12 +174,19 @@ path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round
     for section in sections {
         let _ = writeln!(html, "<h2>{}</h2>", section.name);
         if !section.top.is_empty() {
-            html.push_str("<table>\n");
-            for (path, len) in &section.top {
+            let _ = writeln!(
+                html,
+                "<h3>Hotspots (lines × changes in the last {CHANGE_WINDOW_DAYS} days)</h3>\n<table>"
+            );
+            html.push_str("<tr><th>File</th><th class=\"num\">Lines</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
+            for hotspot in &section.top {
                 let _ = writeln!(
                     html,
-                    "<tr><td>{}</td><td class=\"num\">{len}</td></tr>",
-                    escape(&path.to_string_lossy())
+                    "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+                    escape(&hotspot.path.to_string_lossy()),
+                    hotspot.lines,
+                    hotspot.changes,
+                    hotspot.score()
                 );
             }
             html.push_str("</table>\n");
