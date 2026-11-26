@@ -1,3 +1,4 @@
+use super::sql::is_sql;
 use super::*;
 
 fn find_in(files: &[(&str, &str)]) -> Vec<Vec<String>> {
