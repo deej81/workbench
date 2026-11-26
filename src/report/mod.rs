@@ -43,8 +43,14 @@ pub struct Section {
     pub name: &'static str,
     /// One per commit, `None` where the section had no files.
     pub points: Vec<Option<Summary>>,
+    /// The top few of `hotspot_count`.
     pub hotspots: Vec<Hotspot>,
+    pub hotspot_count: usize,
+    /// The top few of `group_count`.
     pub dupes: Vec<Group>,
+    pub group_count: usize,
+    /// Across all `group_count` groups, not only those in `dupes`.
+    pub duplicated_lines: usize,
 }
 
 #[derive(Clone)]
@@ -138,30 +144,28 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         .iter()
         .zip(by_language)
         .filter(|(_, points)| points.iter().any(Option::is_some))
-        .map(|(lang, points)| Section {
-            name: lang.name(),
-            points,
-            hotspots: hotspots
-                .iter()
-                .filter(|h| language::for_path(&h.path).is_some_and(|l| l.name() == lang.name()))
-                .take(TOP_FILES)
-                .cloned()
-                .collect(),
-            dupes: groups
-                .iter()
-                .filter(|g| group_language(g) == Some(lang.name()))
-                .take(TOP_FILES)
-                .cloned()
-                .collect(),
+        .map(|(lang, points)| {
+            Section::new(
+                lang.name(),
+                points,
+                hotspots.iter().filter(|h| {
+                    language::for_path(&h.path).is_some_and(|l| l.name() == lang.name())
+                }),
+                groups
+                    .iter()
+                    .filter(|g| group_language(g) == Some(lang.name())),
+            )
         })
         .collect();
     languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
-    let mut sections = vec![Section {
-        name: "All files",
-        points: overall,
-        hotspots: hotspots.iter().take(TOP_FILES).cloned().collect(),
-        dupes: groups.iter().take(TOP_FILES).cloned().collect(),
-    }];
+    let mut sections = vec![Section::new(
+        "All files",
+        overall,
+        hotspots
+            .iter()
+            .filter(|h| language::for_path(&h.path).is_some_and(|l| l.is_code())),
+        groups.iter(),
+    )];
     sections.extend(languages);
 
     let versions = history.into_versions();
@@ -220,6 +224,25 @@ pub fn gather(root: &Path) -> io::Result<Report> {
 }
 
 impl Section {
+    fn new<'a>(
+        name: &'static str,
+        points: Vec<Option<Summary>>,
+        hotspots: impl Iterator<Item = &'a Hotspot>,
+        groups: impl Iterator<Item = &'a Group>,
+    ) -> Section {
+        let hotspots: Vec<&Hotspot> = hotspots.collect();
+        let groups: Vec<&Group> = groups.collect();
+        Section {
+            name,
+            points,
+            hotspot_count: hotspots.len(),
+            group_count: groups.len(),
+            duplicated_lines: groups.iter().map(|g| g.duplicated_lines()).sum(),
+            hotspots: hotspots.into_iter().take(TOP_FILES).cloned().collect(),
+            dupes: groups.into_iter().take(TOP_FILES).cloned().collect(),
+        }
+    }
+
     fn files_at_head(&self) -> usize {
         self.points
             .last()

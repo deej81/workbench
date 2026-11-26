@@ -23,12 +23,19 @@ const MIN_TOKENS: usize = 50;
 // field or two alone, below 20, is too common to be worth sharing.
 const FILTER_MIN_TOKENS: usize = 20;
 
+// Enough to judge whether copies do the same thing, without big groups costing
+// many tokens.
+const MAX_DIFFERENCES: usize = 3;
+const MAX_NAME_CHARS: usize = 40;
+
 #[derive(Clone)]
 pub struct Location {
     pub path: PathBuf,
     /// 1-based.
     pub lines: RangeInclusive<usize>,
     bytes: Range<usize>,
+    /// Indexes into its file's names and values.
+    leaves: Range<usize>,
 }
 
 #[derive(Clone)]
@@ -37,6 +44,9 @@ pub struct Group {
     /// The same for every copy, wherever and whenever it appears, so groups can
     /// be matched between commits.
     pub fingerprint: u64,
+    /// The names and values that differ between copies, one entry per place
+    /// with the distinct texts in copy order, each pairing listed once.
+    pub differences: Vec<Vec<String>>,
     nodes: usize,
 }
 
@@ -53,10 +63,38 @@ impl Group {
     pub fn duplicated_lines(&self) -> usize {
         self.lines() * (self.copies.len() - 1)
     }
+
+    fn spans_files(&self) -> bool {
+        self.copies
+            .iter()
+            .any(|copy| copy.path != self.copies[0].path)
+    }
 }
 
-/// Groups of structurally identical code in the working tree, most duplicated
-/// lines first.
+/// A line saying where copies differ, since matching ignores names and values.
+pub fn describe_differences(differences: &[Vec<String>]) -> String {
+    if differences.is_empty() {
+        return "identical".to_string();
+    }
+    let mut shown: Vec<String> = differences
+        .iter()
+        .take(MAX_DIFFERENCES)
+        .map(|texts| {
+            let mut text = texts[..texts.len().min(MAX_DIFFERENCES)].join(" / ");
+            if texts.len() > MAX_DIFFERENCES {
+                text.push_str(" / …");
+            }
+            text
+        })
+        .collect();
+    if differences.len() > MAX_DIFFERENCES {
+        shown.push(format!("+{} more", differences.len() - MAX_DIFFERENCES));
+    }
+    format!("differs in: {}", shown.join(", "))
+}
+
+/// Groups of structurally identical code in the working tree, those spanning
+/// several files first, then those with the most duplicated lines.
 pub fn find(root: &Path) -> io::Result<Vec<Group>> {
     Ok(group(files::walk(root, files::Check::Dupes)?.filter_map(
         |path| {
@@ -73,13 +111,14 @@ pub fn copies_by_fingerprint(
     files: impl Iterator<Item = (PathBuf, Vec<u8>)>,
 ) -> HashMap<u64, usize> {
     fingerprint(files)
+        .0
         .into_iter()
         .map(|(hash, group)| (hash, group.copies.len()))
         .collect()
 }
 
 fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
-    let found = fingerprint(files);
+    let (found, leaves) = fingerprint(files);
     let mut groups: Vec<Group> = found
         .into_values()
         .filter(|group| group.copies.len() > 1)
@@ -113,19 +152,63 @@ fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
                 .cmp(&b.path)
                 .then(a.lines.start().cmp(b.lines.start()))
         });
+        group.differences = differences(&group.copies, &leaves);
     }
-    // Ties are broken by location so the order is deterministic.
+    // Copies across files are what sharing code would remove, while copies in
+    // one file are often kept side by side on purpose. Ties are broken by
+    // location so the order is deterministic.
     groups.sort_by(|a, b| {
-        b.duplicated_lines()
-            .cmp(&a.duplicated_lines())
+        b.spans_files()
+            .cmp(&a.spans_files())
+            .then(b.duplicated_lines().cmp(&a.duplicated_lines()))
             .then_with(|| a.copies[0].path.cmp(&b.copies[0].path))
             .then(a.copies[0].lines.start().cmp(b.copies[0].lines.start()))
     });
     groups
 }
 
-fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> HashMap<u64, Group> {
+fn differences(copies: &[Location], leaves: &HashMap<PathBuf, Leaves>) -> Vec<Vec<String>> {
+    let copies: Vec<(&[u8], &[Range<usize>])> = copies
+        .iter()
+        .map(|copy| {
+            let file = &leaves[&copy.path];
+            (file.source.as_slice(), &file.shown[copy.leaves.clone()])
+        })
+        .collect();
+    let places = copies
+        .iter()
+        .map(|(_, shown)| shown.len())
+        .min()
+        .unwrap_or(0);
+    let mut differences: Vec<Vec<String>> = Vec::new();
+    for place in 0..places {
+        let mut texts: Vec<String> = Vec::new();
+        for (source, shown) in &copies {
+            let text = shown_text(&source[shown[place].clone()]);
+            if !texts.contains(&text) {
+                texts.push(text);
+            }
+        }
+        if texts.len() > 1 && !differences.contains(&texts) {
+            differences.push(texts);
+        }
+    }
+    differences
+}
+
+/// A file's names and values, in order, as the bytes shown where copies
+/// differ.
+struct Leaves {
+    source: Vec<u8>,
+    shown: Vec<Range<usize>>,
+}
+
+/// Copies by hash, and the names and values in each file.
+type Fingerprints = (HashMap<u64, Group>, HashMap<PathBuf, Leaves>);
+
+fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Fingerprints {
     let mut found: HashMap<u64, Group> = HashMap::new();
+    let mut leaves = HashMap::new();
     let mut parser = Parser::new();
     for (path, source) in files {
         let Some(lang) = language::for_path(&path) else {
@@ -147,10 +230,14 @@ fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> HashMap<u64, 
             found: &mut found,
             params: Vec::new(),
             contracts: 0,
+            leaves: Vec::new(),
+            leaf_starts: Vec::new(),
         };
         fingerprinter.visit(tree.root_node());
+        let shown = fingerprinter.leaves;
+        leaves.insert(path, Leaves { source, shown });
     }
-    found
+    (found, leaves)
 }
 
 struct Fingerprinter<'a> {
@@ -165,6 +252,10 @@ struct Fingerprinter<'a> {
     /// Their signatures must match the contract, so the compiler keeps copies
     /// of them in step.
     contracts: usize,
+    /// The bytes of each name and value visited shown where copies differ,
+    /// and where each starts.
+    leaves: Vec<Range<usize>>,
+    leaf_starts: Vec<usize>,
 }
 
 struct Shape {
@@ -247,7 +338,12 @@ impl<'a> Fingerprinter<'a> {
             inert_tokens: 0,
         };
 
-        if self.lang.identifiers().contains(&kind) {
+        let is_name = self.lang.identifiers().contains(&kind);
+        if is_name || self.lang.literals().contains(&kind) {
+            self.leaves.push(node.byte_range());
+            self.leaf_starts.push(node.start_byte());
+        }
+        if is_name {
             if self.lang.keywords().contains(&text) {
                 text.hash(&mut hasher);
             }
@@ -411,6 +507,23 @@ impl<'a> Fingerprinter<'a> {
         }
         self.params.truncate(params_before);
         self.contracts -= usize::from(contract);
+        // A name read alone can be ambiguous, so one qualified by another,
+        // like `Dates.month`, is shown with it.
+        if node.named_child_count() == 2
+            && node
+                .named_children(&mut cursor)
+                .all(|child| child.child_count() == 0)
+            && !text.contains(char::is_whitespace)
+        {
+            for shown in self
+                .leaves
+                .iter_mut()
+                .rev()
+                .take_while(|shown| shown.start >= node.start_byte())
+            {
+                *shown = node.byte_range();
+            }
+        }
         if let Some(run) = clauses {
             self.record_clauses(run);
         }
@@ -482,6 +595,7 @@ impl<'a> Fingerprinter<'a> {
         let group = self.found.entry(hash).or_insert_with(|| Group {
             copies: Vec::new(),
             fingerprint: hash,
+            differences: Vec::new(),
             nodes,
         });
         let end = last.end_position();
@@ -496,6 +610,12 @@ impl<'a> Fingerprinter<'a> {
             path: self.path.to_path_buf(),
             lines: first.start_position().row + 1..=last_line,
             bytes: first.start_byte()..last.end_byte(),
+            leaves: self
+                .leaf_starts
+                .partition_point(|&start| start < first.start_byte())
+                ..self
+                    .leaf_starts
+                    .partition_point(|&start| start < last.end_byte()),
         });
     }
 
@@ -689,6 +809,19 @@ impl<'a> Fingerprinter<'a> {
                 self.leaves(child, found);
             }
         }
+    }
+}
+
+// Literals are compared by their words, so reformatting one doesn't show as a
+// difference.
+fn shown_text(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    match text.char_indices().nth(MAX_NAME_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
     }
 }
 
@@ -1100,6 +1233,61 @@ end
             .replace("warning", "secondary");
         assert!(find_in(&[("a.rs", entry), ("b.rs", &other)]).is_empty());
         assert_eq!(find_in(&[("a.rs", entry), ("b.rs", entry)]).len(), 1);
+    }
+
+    // Copies side by side in one file are often deliberate, while copies in
+    // separate files are what sharing code removes.
+    #[test]
+    fn copies_across_files_rank_first() {
+        let same_file = TS_ORIGINAL.repeat(3);
+        assert_eq!(
+            find_in(&[
+                ("a.rs", RUST_ORIGINAL),
+                ("b.rs", RUST_ORIGINAL),
+                ("c.ts", &same_file)
+            ]),
+            [
+                vec!["a.rs:1-13", "b.rs:1-13"],
+                vec!["c.ts:1-13", "c.ts:14-26", "c.ts:27-39"]
+            ]
+        );
+    }
+
+    fn differences_in(files: &[(&str, &str)]) -> Vec<Vec<String>> {
+        let files = files
+            .iter()
+            .map(|(path, source)| (PathBuf::from(path), source.as_bytes().to_vec()));
+        let groups = group(files);
+        assert_eq!(groups.len(), 1);
+        groups[0].differences.clone()
+    }
+
+    #[test]
+    fn differences_show_each_renaming_once() {
+        let renamed = ELIXIR_ORIGINAL
+            .replace(" sum", " total")
+            .replace("Logger.info", "Logger.debug");
+        assert_eq!(
+            differences_in(&[("a.ex", ELIXIR_ORIGINAL), ("b.ex", &renamed)]),
+            [["sum", "total"], ["Logger.info", "Logger.debug"]]
+        );
+    }
+
+    #[test]
+    fn identical_copies_have_no_differences() {
+        assert!(differences_in(&[("a.ex", ELIXIR_ORIGINAL), ("b.ex", ELIXIR_ORIGINAL)]).is_empty());
+        assert_eq!(describe_differences(&[]), "identical");
+    }
+
+    #[test]
+    fn described_differences_are_capped() {
+        let differences: Vec<Vec<String>> = (0..6)
+            .map(|i| vec![format!("a{i}"), format!("b{i}")])
+            .collect();
+        assert_eq!(
+            describe_differences(&differences),
+            "differs in: a0 / b0, a1 / b1, a2 / b2, +3 more"
+        );
     }
 
     /// A case's name and its files.

@@ -90,6 +90,7 @@ fn reports_a_new_untracked_copy() {
 Duplicated code
   new       b.rs:1-13
   existing  a.rs:1-13
+  differs in: total / weight, items / parcels, item / parcel, +3 more
   Reuse the existing code, or extract it so both can share it.
 "
     );
@@ -150,6 +151,16 @@ fn compares_against_an_earlier_base() {
     assert_eq!((code, out.as_str()), (2, ""));
 }
 
+#[test]
+fn help_lists_the_options() {
+    let dir = repo("check-help");
+    for flag in ["--help", "-h"] {
+        let (code, out) = check(&dir, &[flag]);
+        assert_eq!(code, 0);
+        assert!(out.contains("--base REV"), "{out}");
+    }
+}
+
 // Lives here for the temp-repo helpers; it's about the report, not `check`.
 #[test]
 fn report_gives_uncommitted_copies_a_page() {
@@ -174,4 +185,20 @@ fn report_gives_uncommitted_copies_a_page() {
     assert!(page.contains("Not committed yet"));
     assert!(!page.contains("<svg"));
     assert!(page.contains("href=\"../report-files/a.rs.html\""));
+}
+
+#[test]
+fn report_help_lists_the_options() {
+    let dir = repo("report-help");
+    let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .args(["report", "--help"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        out.contains("--out PATH") && out.contains("--text"),
+        "{out}"
+    );
 }

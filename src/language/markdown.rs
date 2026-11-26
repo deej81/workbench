@@ -10,4 +10,8 @@ impl Language for Markdown {
     fn extensions(&self) -> &'static [&'static str] {
         &["md", "mdx"]
     }
+
+    fn is_code(&self) -> bool {
+        false
+    }
 }

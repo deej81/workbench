@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS};
-use crate::dupes::Group;
+use crate::dupes::{self, Group};
 use crate::stats::Summary;
 
 type Metric = fn(&Summary) -> f64;
@@ -76,8 +76,24 @@ pub fn report(report: &Report) -> String {
                     hotspot.path.display()
                 );
             }
+            if section.hotspot_count > section.hotspots.len() {
+                let _ = writeln!(
+                    text,
+                    "{} of {} hotspots",
+                    section.hotspots.len(),
+                    section.hotspot_count
+                );
+            }
         }
-        dupes(&mut text, groups);
+        let groups_cut = (section.group_count > section.dupes.len()).then(|| {
+            format!(
+                "{} of {} groups, {} duplicated lines; workbench dupes lists all",
+                section.dupes.len(),
+                section.group_count,
+                section.duplicated_lines
+            )
+        });
+        dupes(&mut text, groups, groups_cut);
     }
     if report.sections.len() > 1 {
         text.push_str("\nLanguage sections omit entries already listed under All files.\n");
@@ -118,11 +134,12 @@ pub fn file(report: &Report, file: &FileReport) -> String {
     } else {
         text.push_str("history   not committed yet\n");
     }
-    dupes(&mut text, file.dupes.iter().copied());
+    dupes(&mut text, file.dupes.iter().copied(), None);
     text
 }
 
-fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>) {
+/// `cut` says how many groups were left out, if any were.
+fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut: Option<String>) {
     let mut groups = groups.into_iter().peekable();
     if groups.peek().is_none() {
         return;
@@ -157,5 +174,13 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>) {
             group.copies.len(),
             files.join(", ")
         );
+        let _ = writeln!(
+            text,
+            "  {}",
+            dupes::describe_differences(&group.differences)
+        );
+    }
+    if let Some(cut) = cut {
+        let _ = writeln!(text, "{cut}");
     }
 }

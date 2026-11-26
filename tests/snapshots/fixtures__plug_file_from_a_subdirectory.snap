@@ -1,6 +1,5 @@
 ---
 source: tests/fixtures.rs
-assertion_line: 83
 expression: "run_on_fixture(\"plug/lib\", &[\"file\", \"plug/conn.ex\"])"
 ---
 # lib/plug/conn.ex
@@ -12,4 +11,6 @@ history   518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
 
 ### Duplicated code: lines × copies
 - 11 × 2: lib/plug/conn.ex:862-872,1047-1057
+  differs in: update_req_header / update_resp_header, get_req_header / get_resp_header, put_req_header / put_resp_header
 - 8 × 2: lib/plug/conn.ex:831-838,1016-1023
+  differs in: delete_req_header / delete_resp_header, req_headers: / resp_headers:

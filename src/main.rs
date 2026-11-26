@@ -14,7 +14,6 @@ mod language;
 mod report;
 mod stats;
 
-const TOP_N: usize = 10;
 const LONGEST_FILES: usize = 5;
 
 const PRIMER: &str = "\
@@ -28,6 +27,37 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench file PATH            print what workbench knows about one file
   workbench version              print the version and commit it was built from
 ";
+
+fn help(command: &str) -> Option<&'static str> {
+    Some(match command {
+        "init" => {
+            "\
+workbench init [--skill]: set up .workbench/, and optionally the agent skill
+
+  --skill  also install the Claude Code skill
+"
+        }
+        "check" => {
+            "\
+workbench check [--base REV]: list problems your uncommitted changes introduced
+
+  --base REV  compare with REV instead of HEAD, e.g. main to check a whole branch
+"
+        }
+        "dupes" => "workbench dupes: list duplicated code\n",
+        "report" => {
+            "\
+workbench report [--out PATH | --text]: write an HTML report of metrics over git history
+
+  --out PATH  write it to PATH instead of .workbench/report.html
+  --text      print the report as compact text, for agents
+"
+        }
+        "file" => "workbench file PATH: print what workbench knows about one file\n",
+        "version" => "workbench version: print the version and commit it was built from\n",
+        _ => return None,
+    })
+}
 
 fn main() -> ExitCode {
     // Rust ignores SIGPIPE, so writing to a closed pipe (e.g. `workbench | head`)
@@ -58,6 +88,10 @@ fn main() -> ExitCode {
         [] => print_summary(&root),
         ["help" | "--help" | "-h"] => {
             print!("{PRIMER}");
+            ExitCode::SUCCESS
+        }
+        [command, "--help" | "-h"] if help(command).is_some() => {
+            print!("{}", help(command).unwrap_or_default());
             ExitCode::SUCCESS
         }
         ["init"] => run_init(&root, false),
@@ -152,7 +186,7 @@ fn print_dupes(root: &Path) -> ExitCode {
         groups.len(),
         total
     );
-    for group in groups.iter().take(TOP_N) {
+    for group in &groups {
         println!();
         println!(
             "  {} duplicated lines ({} lines × {} copies)",
@@ -168,6 +202,7 @@ fn print_dupes(root: &Path) -> ExitCode {
                 copy.lines.end()
             );
         }
+        println!("    {}", dupes::describe_differences(&group.differences));
     }
 
     ExitCode::SUCCESS
@@ -201,6 +236,7 @@ fn print_check(root: &Path, base: &str) -> ExitCode {
                 );
             }
         }
+        println!("  {}", dupes::describe_differences(&dupe.differences));
         if dupe.existing.is_empty() {
             println!("  Extract one shared version instead of repeating the code.");
         } else {

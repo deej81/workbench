@@ -14,6 +14,12 @@ pub trait Language: Sync {
     fn name(&self) -> &'static str;
     fn extensions(&self) -> &'static [&'static str];
 
+    /// False for docs and stylesheets, which change often by design rather
+    /// than because they're hard to work with.
+    fn is_code(&self) -> bool {
+        true
+    }
+
     /// The tree-sitter grammar for this file, if the language has one.
     fn grammar(&self, _path: &Path) -> Option<tree_sitter::Language> {
         None

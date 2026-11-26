@@ -10,4 +10,8 @@ impl Language for Css {
     fn extensions(&self) -> &'static [&'static str] {
         &["css", "scss"]
     }
+
+    fn is_code(&self) -> bool {
+        false
+    }
 }

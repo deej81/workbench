@@ -1,6 +1,5 @@
 ---
 source: tests/fixtures.rs
-assertion_line: 47
 expression: "run_on_fixture(\"plug\", &[\"dupes\"])"
 ---
 Duplicated code (2 groups, 19 duplicated lines)
@@ -8,7 +7,9 @@ Duplicated code (2 groups, 19 duplicated lines)
   11 duplicated lines (11 lines × 2 copies)
     lib/plug/conn.ex:862-872
     lib/plug/conn.ex:1047-1057
+    differs in: update_req_header / update_resp_header, get_req_header / get_resp_header, put_req_header / put_resp_header
 
   8 duplicated lines (8 lines × 2 copies)
     lib/plug/conn.ex:831-838
     lib/plug/conn.ex:1016-1023
+    differs in: delete_req_header / delete_resp_header, req_headers: / resp_headers:

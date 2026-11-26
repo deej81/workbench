@@ -13,6 +13,7 @@ pub struct Dupe {
     /// Copies on changed lines.
     pub new: Vec<Location>,
     pub existing: Vec<Location>,
+    pub differences: Vec<Vec<String>>,
 }
 
 /// Duplicated code in the working tree that the changes since `base` added to.
@@ -42,7 +43,11 @@ pub fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
                 .copies
                 .into_iter()
                 .partition(|copy| touches(&changed, copy));
-            Dupe { new, existing }
+            Dupe {
+                new,
+                existing,
+                differences: group.differences,
+            }
         })
         .collect())
 }
