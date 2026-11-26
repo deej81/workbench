@@ -95,6 +95,7 @@ Repos will be able to add their own metrics for concerns specific to them. For e
 - **Code location.** Use commit history to find files that change together but live apart. Code that changes together should live together.
 - **Redundant comments.** Find comments that just restate what the code does. They add noise and drift out of date, and are especially common in AI-generated code. Comments should explain *why* the code is the way it is, never *what* it does.
 - **Code duplication.** `workbench dupes` finds exact and renamed copies by matching tree-sitter syntax trees with names and values ignored. Embeddings can later find near-duplicates that differ in structure. Duplication can be fine, for example when the copies change independently.
+- **Escape hatches.** Count and list the places code opts out of its language's safety checks, such as `unsafe` in Rust, `any` and `@ts-ignore` in TypeScript, or `String.to_atom` on user input in Elixir. Each language strategy defines its own list. These are sometimes justified, but should be rare and deliberate.
 - **Inconsistent conventions.** Find concerns handled in several different ways across the codebase, such as error handling or naming. Common when code is generated piecemeal.
 
 ### Language support
