@@ -5,7 +5,7 @@ description: Check code quality in this repo with the workbench CLI, which finds
 
 # Workbench
 
-`workbench` is a CLI installed in this repo's environment. Run it from anywhere inside the repo.
+`workbench` is a CLI installed in this repo's environment. Run it from anywhere inside the repo. Each subcommand takes `--help`.
 
 ## After making changes, before committing
 
@@ -21,9 +21,10 @@ Each finding is currently duplicated code:
 Duplicated code
   new       src/billing.rs:40-58
   existing  src/orders.rs:12-30
+  differs in: invoice / order, Invoice.total / Order.total
 ```
 
-`new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
+`new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
 
 Duplication is fine when the copies are meant to evolve independently, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
 
@@ -32,9 +33,37 @@ Duplication is fine when the copies are meant to evolve independently, or for te
 Run `workbench report --text`. It gives file length trends for the whole repo and for each language, then lists:
 
 - **Hotspots:** files ranked by lines × changes in the last 90 days. Long files that keep changing are where refactoring pays off most.
-- **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location.
+- **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
 
-Before significantly reworking a file, run `workbench file <path>` to see its history, hotspot rank and the code it duplicates.
+The report is a list of things to look at, not a to-do list. Sort each finding into signal or noise before acting on it. As with `check`, leave the noise and tell the user why.
+
+### Duplicates
+
+Read the `differs in` line first. It names what differs between the copies, often enough to rule a match out without opening both files. `identical` copies in different modules are the strongest candidates.
+
+A group is worth refactoring when:
+
+- the copies sit in different modules,
+- a shared function would have a name that means something in this domain, and
+- the copies will change together, so fixing a bug in one means fixing it in the others.
+
+Usually noise:
+
+- Sibling clauses of one function, like a run of Elixir `handle_event` clauses that already share helpers.
+- Short `with` chains or pipelines over helpers already extracted.
+- Test fixtures and setup.
+
+### Hotspots
+
+Docs and stylesheets change often by design. For a code file, before proposing a split:
+
+- Read the repo's CLAUDE.md and architecture docs. Project rules can make a long file deliberate, like one process that owns every write to a resource.
+- Check whether it was already split: sibling files next to it mean the work may be done or underway.
+- Run `workbench file <path>`. Its history and peak size separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
+
+## Skipping paths
+
+`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[metrics]` for file metrics and `[dupes]` for duplicate detection. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
 
 ## Limits
 
