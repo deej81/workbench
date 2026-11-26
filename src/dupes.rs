@@ -175,9 +175,6 @@ struct Shape {
     passes_sql: bool,
     /// Every named leaf is a literal. Punctuation and keywords are unnamed.
     values_only: bool,
-    functions: usize,
-    /// Functions whose body is only values, like `fn name() -> &str { "CSS" }`.
-    value_functions: usize,
     /// What a match arm's pattern matches, for the match to compare.
     pattern: Option<u64>,
     /// The method a match arm delegates to, for the match to compare.
@@ -195,12 +192,7 @@ impl Shape {
     /// The hash copies of this are grouped by.
     fn copy_hash(&self) -> u64 {
         // Mostly values means data, and data with different values isn't a copy.
-        // So do functions that only return values, like a trait implemented
-        // as a name and a list, however much of the code their signatures are.
-        let only_value_functions = self.functions > 0 && self.functions == self.value_functions;
-        if only_value_functions
-            || self.literal_bytes * 100 >= self.bytes * config::DUPES_LITERAL_PERCENT
-        {
+        if self.literal_bytes * 100 >= self.bytes * config::DUPES_LITERAL_PERCENT {
             self.with_values
         } else {
             self.hash
@@ -243,8 +235,6 @@ impl<'a> Fingerprinter<'a> {
             sql: false,
             passes_sql: false,
             values_only: !node.is_named(),
-            functions: 0,
-            value_functions: 0,
             pattern: None,
             delegates: None,
             names_list: !node.is_named(),
@@ -287,8 +277,6 @@ impl<'a> Fingerprinter<'a> {
         let mut passes_sql = false;
         let mut calls_sql = false;
         let mut values_only = true;
-        let mut functions = 0;
-        let mut value_functions = 0;
         let mut pattern_matches = None;
         let mut delegates = None;
         let mut arms_delegate_to = Vec::new();
@@ -355,8 +343,6 @@ impl<'a> Fingerprinter<'a> {
             passes_sql |= shape.sql;
             calls_sql |= shape.passes_sql;
             values_only &= shape.values_only;
-            functions += shape.functions;
-            value_functions += shape.value_functions;
             names_list &= shape.names_list && (shape.nodes == 1 || child.kind() == kind);
             if callee.is_some_and(|callee| callee.id() == child.id()) && self.has_call(child) {
                 callee_drift = shape.tokens - shape.inert_tokens;
@@ -384,12 +370,11 @@ impl<'a> Fingerprinter<'a> {
                 pattern_matches = Some(matched);
                 delegates = method;
             }
-            if body.is_some_and(|body| body.id() == child.id()) {
-                functions += 1;
-                if shape.values_only && shape.literal_bytes > 0 {
-                    value_functions += 1;
-                    inert_tokens += shape.tokens - shape.inert_tokens;
-                }
+            if body.is_some_and(|body| body.id() == child.id())
+                && shape.values_only
+                && shape.literal_bytes > 0
+            {
+                inert_tokens += shape.tokens - shape.inert_tokens;
             }
             if key.is_some_and(|key| key.id() == child.id()) {
                 key_bytes = shape.bytes;
@@ -458,8 +443,6 @@ impl<'a> Fingerprinter<'a> {
             sql: false,
             passes_sql,
             values_only,
-            functions,
-            value_functions,
             pattern: pattern_matches,
             delegates,
             names_list,
