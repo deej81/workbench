@@ -15,20 +15,24 @@ const LEFT: f64 = 48.0;
 const RIGHT: f64 = 8.0;
 const TOP: f64 = 8.0;
 const BOTTOM: f64 = 24.0;
-/// Next to the report, so its relative links work when opened from disk.
-const PAGES_DIR: &str = "report-files";
 /// Marks a pages directory as workbench's, so it can be cleared without risking
-/// an unrelated `report-files/` that happens to sit beside an `--out` path.
+/// an unrelated directory that happens to sit beside an `--out` path.
 const PAGES_MARKER: &str = ".workbench-pages";
 
 type Metric = fn(&Summary) -> f64;
 
-/// Writes the report to `out`, and a page for each file it highlights to
-/// `report-files/` beside it.
+/// Writes the report to `out`, and a page for each file it highlights to a
+/// directory beside it named after the report, e.g. `report-files/`. Naming it
+/// after the report stops two reports in one directory clearing each other's
+/// pages, and keeping it beside the report lets relative links work from disk.
 pub fn write(report: &Report, out: &Path) -> io::Result<()> {
     let dir = out.parent().unwrap_or(Path::new(""));
     fs::create_dir_all(dir)?;
-    let pages_dir = dir.join(PAGES_DIR);
+    let pages_name = format!(
+        "{}-files",
+        out.file_stem().unwrap_or_default().to_string_lossy()
+    );
+    let pages_dir = dir.join(&pages_name);
     if pages_dir.exists() {
         if !pages_dir.join(PAGES_MARKER).exists() {
             return Err(io::Error::other(format!(
@@ -44,6 +48,7 @@ pub fn write(report: &Report, out: &Path) -> io::Result<()> {
     let pages = report.highlighted_files();
     let links = Links {
         pages: &pages,
+        pages_dir: &pages_name,
         up: String::new(),
     };
     fs::write(out, render(report, &links))?;
@@ -54,12 +59,13 @@ pub fn write(report: &Report, out: &Path) -> io::Result<()> {
         .unwrap_or_default();
     for path in &pages {
         let file = report.file(path).expect("highlighted files have a report");
-        let mut page = dir.join(PAGES_DIR).join(path).into_os_string();
+        let mut page = pages_dir.join(path).into_os_string();
         page.push(".html");
         let page = Path::new(&page);
-        fs::create_dir_all(page.parent().expect("pages are inside PAGES_DIR"))?;
+        fs::create_dir_all(page.parent().expect("pages are inside pages_dir"))?;
         let links = Links {
             pages: &pages,
+            pages_dir: &pages_name,
             up: "../".repeat(path.components().count()),
         };
         fs::write(page, render_file(report, &file, &links, &report_name))?;
@@ -70,6 +76,7 @@ pub fn write(report: &Report, out: &Path) -> io::Result<()> {
 /// Links from one page to the file pages, relative so they work from disk.
 struct Links<'a> {
     pages: &'a BTreeSet<&'a Path>,
+    pages_dir: &'a str,
     /// From the current page back to the report's directory.
     up: String,
 }
@@ -80,8 +87,9 @@ impl Links<'_> {
             return text.to_string();
         }
         format!(
-            r#"<a href="{}{PAGES_DIR}/{}.html">{text}</a>"#,
+            r#"<a href="{}{}/{}.html">{text}</a>"#,
             self.up,
+            url_path(self.pages_dir),
             url_path(&path.to_string_lossy())
         )
     }

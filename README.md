@@ -28,6 +28,7 @@ workbench dupes          # top duplicated code
 workbench report         # writes .workbench/report.html (or --out <path>)
 workbench report --text  # the report as compact text, for agents
 workbench file <path>    # what workbench knows about one file
+workbench version        # the version and commit this build came from
 ```
 
 `init` is safe to rerun. It keeps existing files, except the skill, which it updates to match the installed version.

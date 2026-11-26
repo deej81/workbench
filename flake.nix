@@ -17,6 +17,7 @@
           version = "0.1.0";
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
+          env.WORKBENCH_REV = self.shortRev or self.dirtyShortRev or "unknown";
           nativeCheckInputs = [ pkgs.git ];
           # Fixture tests need the cloned repos in fixtures/, which aren't tracked
           # so the build can't see them. They run through `just test` instead.

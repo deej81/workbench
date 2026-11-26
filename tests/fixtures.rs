@@ -152,6 +152,27 @@ fn report_replaces_stale_pages_but_not_unrelated_directories() {
     assert!(out_dir.join("report-files/lib/plug/conn.ex.html").exists());
 }
 
+#[test]
+fn reports_in_one_directory_keep_their_own_pages() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/plug");
+    let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plug-two-reports");
+    let _ = fs::remove_dir_all(&out_dir);
+    for name in ["a.html", "b.html"] {
+        let status = Command::new(env!("CARGO_BIN_EXE_workbench"))
+            .args(["report", "--out"])
+            .arg(out_dir.join(name))
+            .current_dir(&dir)
+            .status()
+            .expect("failed to run workbench");
+        assert!(status.success());
+    }
+    for (report, pages) in [("a.html", "a-files"), ("b.html", "b-files")] {
+        let html = fs::read_to_string(out_dir.join(report)).unwrap();
+        assert!(html.contains(&format!("href=\"{pages}/lib/plug/conn.ex.html\"")));
+        assert!(out_dir.join(pages).join("lib/plug/conn.ex.html").exists());
+    }
+}
+
 fn hrefs(html: &str) -> impl Iterator<Item = &str> {
     html.split("href=\"")
         .skip(1)

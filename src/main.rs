@@ -25,6 +25,7 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench report [--out PATH]  write an HTML report of metrics over git history
   workbench report --text        print the report as compact text, for agents
   workbench file PATH            print what workbench knows about one file
+  workbench version              print the version and commit it was built from
 ";
 
 fn main() -> ExitCode {
@@ -36,6 +37,15 @@ fn main() -> ExitCode {
     }
 
     let args: Vec<String> = env::args().skip(1).collect();
+    // Handled before finding the repo, so installs can be checked from anywhere.
+    if matches!(args.as_slice(), [a] if a == "version" || a == "--version") {
+        println!(
+            "workbench {} ({})",
+            env!("CARGO_PKG_VERSION"),
+            env!("WORKBENCH_REV")
+        );
+        return ExitCode::SUCCESS;
+    }
     let cwd = env::current_dir().expect("current directory is not accessible");
     let Some(root) = find_repo_root(&cwd) else {
         eprintln!("workbench: not inside a git repository");
