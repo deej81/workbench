@@ -17,6 +17,12 @@ use crate::language::{self, Language};
 // mostly add short boilerplate, like one-line clauses and test setup.
 const MIN_TOKENS: usize = 50;
 
+// The clauses picking a query's rows are compared on their own, and are often
+// a rule, like a join checking a record belongs to the user, so shorter copies
+// count. A join and a `where:` on what it joined is about 25, while one on a
+// field or two alone, below 20, is too common to be worth sharing.
+const FILTER_MIN_TOKENS: usize = 20;
+
 #[derive(Clone)]
 pub struct Location {
     pub path: PathBuf,
@@ -202,8 +208,8 @@ impl Shape {
 
 /// Copies mostly of signatures, types and pass-through calls have little that
 /// could drift apart, so they aren't worth reporting.
-fn worth_reporting(tokens: usize, inert_tokens: usize) -> bool {
-    tokens >= MIN_TOKENS && (tokens - inert_tokens) * 100 >= tokens * config::DUPES_DRIFT_PERCENT
+fn worth_reporting(min_tokens: usize, tokens: usize, inert_tokens: usize) -> bool {
+    tokens >= min_tokens && (tokens - inert_tokens) * 100 >= tokens * config::DUPES_DRIFT_PERCENT
 }
 
 /// Clauses in a row of one function, compared as a whole because each is
@@ -282,6 +288,7 @@ impl<'a> Fingerprinter<'a> {
         let mut arms_delegate_to = Vec::new();
         let mut names_list = true;
         let mut clauses = None;
+        let mut filters = vec![Vec::new()];
         // Grammars name a function's parts with these fields. Loops and
         // classes have a body but no parameters.
         let body = node
@@ -385,6 +392,11 @@ impl<'a> Fingerprinter<'a> {
             if self.lang.identifiers().contains(&child.kind()) {
                 names.push(child.utf8_text(self.source).unwrap_or_default());
             }
+            if self.lang.filters_rows(child, self.source) {
+                filters.last_mut().unwrap().push((child, shape));
+            } else if child.is_named() && filters.last().is_some_and(|run| !run.is_empty()) {
+                filters.push(Vec::new());
+            }
         }
         // A call passing the function's own parameters straight through, like
         // `(**self).matched(searcher, mat)`, has nothing to get wrong. What
@@ -401,6 +413,9 @@ impl<'a> Fingerprinter<'a> {
         self.contracts -= usize::from(contract);
         if let Some(run) = clauses {
             self.record_clauses(run);
+        }
+        for run in filters {
+            self.record_filters(&run);
         }
         // A key holding a value is a row of data, like `unit: "Zeichen"`, so
         // the key is data too. A key holding code stays structure.
@@ -453,7 +468,7 @@ impl<'a> Fingerprinter<'a> {
             names_list,
             inert_tokens,
         };
-        if worth_reporting(tokens, inert_tokens) {
+        if worth_reporting(MIN_TOKENS, tokens, inert_tokens) {
             self.record(shape.copy_hash(), nodes, node, node);
         }
         shape
@@ -557,8 +572,28 @@ impl<'a> Fingerprinter<'a> {
     }
 
     fn record_clauses(&mut self, run: Clauses) {
-        if run.count > 1 && worth_reporting(run.tokens, run.inert_tokens) {
+        if run.count > 1 && worth_reporting(MIN_TOKENS, run.tokens, run.inert_tokens) {
             self.record(run.hasher.finish(), run.nodes, run.first, run.last);
+        }
+    }
+
+    /// Records each run of `filters` in a row, so the same check, like a join
+    /// to the user's own records, is found inside queries that differ around
+    /// it. Values are compared, as they are in SQL, since they pick the rows.
+    fn record_filters(&mut self, filters: &[(Node, Shape)]) {
+        for start in 0..filters.len() {
+            let mut hasher = DefaultHasher::new();
+            "filters".hash(&mut hasher);
+            let (mut tokens, mut inert_tokens, mut nodes) = (0, 0, 0);
+            for (end, (_, shape)) in filters.iter().enumerate().skip(start) {
+                shape.with_values.hash(&mut hasher);
+                tokens += shape.tokens;
+                inert_tokens += shape.inert_tokens;
+                nodes += shape.nodes;
+                if worth_reporting(FILTER_MIN_TOKENS, tokens, inert_tokens) {
+                    self.record(hasher.finish(), nodes, filters[start].0, filters[end].0);
+                }
+            }
         }
     }
 

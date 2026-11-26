@@ -59,6 +59,12 @@ pub trait Language: Sync {
         false
     }
 
+    /// Whether `node` is a clause choosing which rows a query reads, like
+    /// Ecto's `join:` or `where:`.
+    fn filters_rows(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
+        false
+    }
+
     /// Whether `node` is test code inside a file that isn't otherwise a test.
     fn is_test_item(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
         false

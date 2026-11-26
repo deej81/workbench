@@ -6,6 +6,20 @@ pub struct Elixir;
 
 const DEFINITIONS: &[&str] = &["def", "defp", "defmacro", "defmacrop"];
 
+const FILTERS: &[&str] = &[
+    "join",
+    "inner_join",
+    "left_join",
+    "right_join",
+    "full_join",
+    "cross_join",
+    "inner_lateral_join",
+    "left_lateral_join",
+    "on",
+    "where",
+    "or_where",
+];
+
 impl Language for Elixir {
     fn name(&self) -> &'static str {
         "Elixir"
@@ -80,6 +94,24 @@ impl Language for Elixir {
         let mut cursor = head.walk();
         let params = head.children(&mut cursor).find(|c| c.kind() == "arguments");
         Some((name.utf8_text(source).ok()?, params))
+    }
+
+    // Only inside `from`, so options like `where:` passed elsewhere aren't taken
+    // for a query's.
+    fn filters_rows(&self, node: tree_sitter::Node, source: &[u8]) -> bool {
+        let in_from = node
+            .parent()
+            .and_then(|keywords| keywords.parent())
+            .and_then(|arguments| arguments.parent())
+            .and_then(|call| call.child_by_field_name("target"))
+            .is_some_and(|target| target.utf8_text(source) == Ok("from"));
+        let key = node
+            .child_by_field_name("key")
+            .and_then(|key| key.utf8_text(source).ok())
+            .unwrap_or_default()
+            .trim_end()
+            .trim_end_matches(':');
+        node.kind() == "pair" && in_from && FILTERS.contains(&key)
     }
 
     // Elixir has no reserved words for these, the grammar parses them as calls to
