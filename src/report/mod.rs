@@ -19,6 +19,51 @@ pub const SHOWN_COPIES: usize = 4;
 // don't change as time passes.
 pub const CHANGE_WINDOW_DAYS: i64 = 90;
 
+pub struct Metric {
+    pub html_label: &'static str,
+    pub text_label: &'static str,
+    pub value: fn(&Summary) -> f64,
+}
+
+// One table for both outputs, so adding a metric can't leave them disagreeing.
+pub const METRICS: [Metric; 7] = [
+    Metric {
+        html_label: "Files",
+        text_label: "files",
+        value: |s| s.files as f64,
+    },
+    Metric {
+        html_label: "Median file length (lines)",
+        text_label: "median lines",
+        value: |s| s.lines.median,
+    },
+    Metric {
+        html_label: "Mean file length (lines)",
+        text_label: "mean lines",
+        value: |s| s.lines.mean,
+    },
+    Metric {
+        html_label: "Longest file (lines)",
+        text_label: "max lines",
+        value: |s| s.lines.max as f64,
+    },
+    Metric {
+        html_label: "Median file complexity",
+        text_label: "median complexity",
+        value: |s| s.complexity.median,
+    },
+    Metric {
+        html_label: "Mean file complexity",
+        text_label: "mean complexity",
+        value: |s| s.complexity.mean,
+    },
+    Metric {
+        html_label: "Most complex file",
+        text_label: "max complexity",
+        value: |s| s.complexity.max as f64,
+    },
+];
+
 /// Everything the reports show, gathered in one pass over history so that every
 /// output renders the same data.
 pub struct Report {

@@ -1,11 +1,9 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS};
+use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS, METRICS};
 use crate::dupes::{self, Group};
 use crate::stats::Summary;
-
-type Metric = fn(&Summary) -> f64;
 
 // Enough to see the pattern and where to start; the HTML report lists them all.
 const MAX_FILES_PER_GROUP: usize = 5;
@@ -23,15 +21,6 @@ pub fn report(report: &Report) -> String {
         );
     }
 
-    let metrics: [(&str, Metric); 7] = [
-        ("files", |s| s.files as f64),
-        ("median lines", |s| s.lines.median),
-        ("mean lines", |s| s.lines.mean),
-        ("max lines", |s| s.lines.max as f64),
-        ("median complexity", |s| s.complexity.median),
-        ("mean complexity", |s| s.complexity.mean),
-        ("max complexity", |s| s.complexity.max as f64),
-    ];
     // Language sections repeat many of the overall top entries. The HTML shows
     // them again so each section stands alone, but here they only cost tokens.
     let (shown_paths, shown_groups): (Vec<&Path>, Vec<u64>) =
@@ -59,9 +48,11 @@ pub fn report(report: &Report) -> String {
         let _ = writeln!(text, "\n## {}", section.name);
         let first = section.points.iter().flatten().next();
         let now = section.points.last().and_then(Option::as_ref);
-        for (label, metric) in metrics {
-            let value =
-                |s: Option<&Summary>| s.map_or("0".to_string(), |s| format_value(metric(s)));
+        for metric in &METRICS {
+            let value = |s: Option<&Summary>| {
+                s.map_or("0".to_string(), |s| format_value((metric.value)(s)))
+            };
+            let label = metric.text_label;
             let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
         }
         if !hotspots.is_empty() {

@@ -4,11 +4,10 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS};
+use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS, METRICS};
 use crate::dupes::Group;
 use crate::files::Measures;
 use crate::history::{Commit, Version};
-use crate::stats::Summary;
 
 const WIDTH: f64 = 400.0;
 const HEIGHT: f64 = 180.0;
@@ -20,7 +19,6 @@ const BOTTOM: f64 = 24.0;
 /// an unrelated directory that happens to sit beside an `--out` path.
 const PAGES_MARKER: &str = ".workbench-pages";
 
-type Metric = fn(&Summary) -> f64;
 type Measure = fn(&Measures) -> usize;
 
 /// Writes the report to `out`, and a page for each file it highlights to a
@@ -111,15 +109,6 @@ fn render(report: &Report, links: &Links) -> String {
         );
     }
 
-    let metrics: [(&str, Metric); 7] = [
-        ("Files", |s| s.files as f64),
-        ("Median file length (lines)", |s| s.lines.median),
-        ("Mean file length (lines)", |s| s.lines.mean),
-        ("Longest file (lines)", |s| s.lines.max as f64),
-        ("Median file complexity", |s| s.complexity.median),
-        ("Mean file complexity", |s| s.complexity.mean),
-        ("Most complex file", |s| s.complexity.max as f64),
-    ];
     for section in &report.sections {
         let _ = writeln!(html, "<h2>{}</h2>", section.name);
         if !section.hotspots.is_empty() {
@@ -129,12 +118,12 @@ fn render(report: &Report, links: &Links) -> String {
             html.push_str(&dupes_table(report, &section.dupes, links));
         }
         html.push_str("<div class=\"charts\">\n");
-        for (title, metric) in metrics {
-            let _ = writeln!(html, "<div><h3>{title}</h3>");
+        for metric in &METRICS {
+            let _ = writeln!(html, "<div><h3>{}</h3>", metric.html_label);
             let points: Vec<(i64, Option<f64>)> = commits
                 .iter()
                 .zip(&section.points)
-                .map(|(commit, point)| (commit.time, point.as_ref().map(metric)))
+                .map(|(commit, point)| (commit.time, point.as_ref().map(metric.value)))
                 .collect();
             html.push_str(&chart(commits, &points));
             html.push_str("</div>\n");
