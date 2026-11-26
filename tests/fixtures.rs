@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -46,9 +48,47 @@ fn plug_dupes() {
 }
 
 #[test]
-fn report() {
+fn ripgrep_report_text() {
+    insta::assert_snapshot!(run_on_fixture("ripgrep", &["report", "--text"]));
+}
+
+#[test]
+fn zod_report_text() {
+    insta::assert_snapshot!(run_on_fixture("zod", &["report", "--text"]));
+}
+
+#[test]
+fn plug_report_text() {
+    insta::assert_snapshot!(run_on_fixture("plug", &["report", "--text"]));
+}
+
+#[test]
+fn ripgrep_file() {
+    insta::assert_snapshot!(run_on_fixture(
+        "ripgrep",
+        &["file", "crates/printer/src/standard.rs"]
+    ));
+}
+
+#[test]
+fn zod_file() {
+    insta::assert_snapshot!(run_on_fixture(
+        "zod",
+        &["file", "packages/zod/src/v4/core/schemas.ts"]
+    ));
+}
+
+#[test]
+fn plug_file_from_a_subdirectory() {
+    insta::assert_snapshot!(run_on_fixture("plug/lib", &["file", "plug/conn.ex"]));
+}
+
+#[test]
+fn report_writes_file_pages_for_every_link() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/plug");
-    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plug-report.html");
+    let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plug-report");
+    let _ = fs::remove_dir_all(&out_dir);
+    let out = out_dir.join("report.html");
     let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
         .args(["report", "--out"])
         .arg(&out)
@@ -56,6 +96,48 @@ fn report() {
         .output()
         .expect("failed to run workbench");
     assert!(output.status.success());
-    let html = std::fs::read_to_string(&out).expect("report was not written");
-    assert!(html.contains("<svg"));
+
+    let report = fs::read_to_string(&out).expect("report was not written");
+    assert!(report.contains("<svg"));
+    let mut pages = BTreeSet::new();
+    for href in hrefs(&report) {
+        let page = out_dir.join(percent_decode(href));
+        assert!(page.exists(), "report links to missing {href}");
+        pages.insert(page);
+    }
+    assert!(pages.contains(&out_dir.join("report-files/lib/plug/conn.ex.html")));
+    for page in &pages {
+        let html = fs::read_to_string(page).unwrap();
+        assert!(html.contains("<svg"), "{} has no chart", page.display());
+        for href in hrefs(&html) {
+            let target = page.parent().unwrap().join(percent_decode(href));
+            assert!(
+                target.exists(),
+                "{} links to missing {href}",
+                page.display()
+            );
+        }
+    }
+}
+
+fn hrefs(html: &str) -> impl Iterator<Item = &str> {
+    html.split("href=\"")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').unwrap()])
+}
+
+fn percent_decode(url: &str) -> String {
+    let bytes = url.as_bytes();
+    let mut decoded = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            decoded.push(u8::from_str_radix(&url[i + 1..i + 3], 16).unwrap());
+            i += 3;
+        } else {
+            decoded.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(decoded).unwrap()
 }

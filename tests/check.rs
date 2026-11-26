@@ -1,0 +1,151 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const TOTAL: &str = "\
+fn total(items: &[Item]) -> u32 {
+    let mut sum = 0;
+    for item in items {
+        if item.active {
+            sum += item.price * item.quantity;
+        }
+    }
+    if sum > 100 {
+        log(\"discount applied\");
+        sum -= 10;
+    }
+    sum
+}
+";
+
+fn renamed() -> String {
+    TOTAL.replace("total", "weight").replace("item", "parcel")
+}
+
+fn repo(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "--quiet"]);
+    dir
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    // The user's global config may sign commits, which is slow or prompts.
+    let status = Command::new("git")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn commit_all(dir: &Path) {
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "--quiet", "-m", "change"]);
+}
+
+fn check(dir: &Path, args: &[&str]) -> (i32, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .arg("check")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("failed to run workbench");
+    let stdout = String::from_utf8(output.stdout).expect("output is not UTF-8");
+    (output.status.code().unwrap(), stdout)
+}
+
+const CLEAN: (i32, &str) = (0, "No problems introduced since HEAD.\n");
+
+#[test]
+fn clean_tree_reports_nothing() {
+    let dir = repo("check-clean");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    commit_all(&dir);
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!((code, out.as_str()), CLEAN);
+}
+
+#[test]
+fn reports_a_new_untracked_copy() {
+    let dir = repo("check-untracked");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    commit_all(&dir);
+    fs::write(dir.join("b.rs"), renamed()).unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "\
+1 problem introduced since HEAD
+
+Duplicated code
+  new       b.rs:1-13
+  existing  a.rs:1-13
+  Reuse the existing code, or extract it so both can share it.
+"
+    );
+}
+
+#[test]
+fn reports_a_copy_added_to_a_tracked_file() {
+    let dir = repo("check-modified");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    fs::write(dir.join("b.rs"), "fn other() {}\n").unwrap();
+    commit_all(&dir);
+    fs::write(
+        dir.join("b.rs"),
+        format!("fn other() {{}}\n\n{}", renamed()),
+    )
+    .unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("  new       b.rs:3-15\n  existing  a.rs:1-13\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn ignores_edits_inside_existing_copies() {
+    let dir = repo("check-existing");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    fs::write(dir.join("b.rs"), renamed()).unwrap();
+    commit_all(&dir);
+    fs::write(dir.join("b.rs"), renamed().replace("100", "250")).unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!((code, out.as_str()), CLEAN);
+}
+
+#[test]
+fn compares_against_an_earlier_base() {
+    let dir = repo("check-base");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    commit_all(&dir);
+    fs::write(dir.join("b.rs"), renamed()).unwrap();
+    commit_all(&dir);
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!((code, out.as_str()), CLEAN);
+
+    let (code, out) = check(&dir, &["--base", "HEAD~1"]);
+    assert_eq!(code, 1);
+    assert!(
+        out.starts_with("1 problem introduced since HEAD~1\n"),
+        "{out}"
+    );
+    assert!(out.contains("  new       b.rs:1-13\n"), "{out}");
+
+    let (code, out) = check(&dir, &["--base", "no-such-rev"]);
+    assert_eq!((code, out.as_str()), (2, ""));
+}

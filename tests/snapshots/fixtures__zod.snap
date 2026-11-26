@@ -5,8 +5,11 @@ expression: "run_on_fixture(\"zod\", &[])"
 workbench: code quality metrics and refactoring insights for this repo
 
   workbench init [--skill]       set up .workbench/, and optionally the agent skill
+  workbench check [--base REV]   list problems your uncommitted changes introduced
   workbench dupes                list duplicated code
   workbench report [--out PATH]  write an HTML report of metrics over git history
+  workbench report --text        print the report as compact text, for agents
+  workbench file PATH            print what workbench knows about one file
 
 File length (621 files)
   median  80

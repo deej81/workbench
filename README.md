@@ -23,8 +23,11 @@ Run inside any git repo:
 workbench                # how to use it, plus file length stats
 workbench init           # set up .workbench/, gitignoring its generated files
 workbench init --skill   # also install the Claude Code skill
+workbench check          # problems your uncommitted changes introduced (or --base <rev>)
 workbench dupes          # top duplicated code
 workbench report         # writes .workbench/report.html (or --out <path>)
+workbench report --text  # the report as compact text, for agents
+workbench file <path>    # what workbench knows about one file
 ```
 
 `init` is safe to rerun. It keeps existing files, except the skill, which it updates to match the installed version.

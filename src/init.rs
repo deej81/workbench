@@ -5,6 +5,7 @@ use std::path::Path;
 const GITIGNORE: &str = "\
 # Generated output. Config files in this directory are meant to be committed.
 report.html
+report-files/
 metrics.db
 ";
 

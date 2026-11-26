@@ -1,9 +1,10 @@
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use stats::Summary;
 
+mod check;
 mod dupes;
 mod files;
 mod history;
@@ -19,8 +20,11 @@ const PRIMER: &str = "\
 workbench: code quality metrics and refactoring insights for this repo
 
   workbench init [--skill]       set up .workbench/, and optionally the agent skill
+  workbench check [--base REV]   list problems your uncommitted changes introduced
   workbench dupes                list duplicated code
   workbench report [--out PATH]  write an HTML report of metrics over git history
+  workbench report --text        print the report as compact text, for agents
+  workbench file PATH            print what workbench knows about one file
 ";
 
 fn main() -> ExitCode {
@@ -49,7 +53,16 @@ fn main() -> ExitCode {
         ["init", "--skill"] => run_init(&root, true),
         ["report"] => write_report(&root, &root.join(".workbench").join("report.html")),
         ["report", "--out", out] => write_report(&root, Path::new(out)),
+        ["report", "--text"] => print_report(&root),
+        ["file", path] => print_file(&root, &cwd, path),
         ["dupes"] => print_dupes(&root),
+        ["check"] => print_check(&root, "HEAD"),
+        ["check", "--base", base] => print_check(&root, base),
+        // 1 means problems were found, so a usage error mustn't look like one.
+        ["check", ..] => {
+            eprint!("{PRIMER}");
+            ExitCode::from(2)
+        }
         _ => {
             eprint!("{PRIMER}");
             ExitCode::FAILURE
@@ -137,6 +150,44 @@ fn print_dupes(root: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn print_check(root: &Path, base: &str) -> ExitCode {
+    let dupes = match check::introduced_dupes(root, base) {
+        Ok(dupes) => dupes,
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    if dupes.is_empty() {
+        println!("No problems introduced since {base}.");
+        return ExitCode::SUCCESS;
+    }
+
+    let plural = if dupes.len() == 1 { "" } else { "s" };
+    println!("{} problem{plural} introduced since {base}", dupes.len());
+    for dupe in &dupes {
+        println!();
+        println!("Duplicated code");
+        for (label, copies) in [("new", &dupe.new), ("existing", &dupe.existing)] {
+            for copy in copies {
+                println!(
+                    "  {label:<9} {}:{}-{}",
+                    copy.path.display(),
+                    copy.lines.start(),
+                    copy.lines.end()
+                );
+            }
+        }
+        if dupe.existing.is_empty() {
+            println!("  Extract one shared version instead of repeating the code.");
+        } else {
+            println!("  Reuse the existing code, or extract it so both can share it.");
+        }
+    }
+
+    ExitCode::FAILURE
+}
+
 fn run_init(root: &Path, with_skill: bool) -> ExitCode {
     match init::run(root, with_skill) {
         Ok(done) => {
@@ -153,7 +204,7 @@ fn run_init(root: &Path, with_skill: bool) -> ExitCode {
 }
 
 fn write_report(root: &Path, out: &Path) -> ExitCode {
-    match report::write(root, out) {
+    match report::gather(root).and_then(|report| report::html::write(&report, out)) {
         Ok(()) => {
             println!("{}", out.display());
             ExitCode::SUCCESS
@@ -163,6 +214,61 @@ fn write_report(root: &Path, out: &Path) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn print_report(root: &Path) -> ExitCode {
+    match report::gather(root) {
+        Ok(report) => {
+            print!("{}", report::text::report(&report));
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `arg` is relative to `cwd`, but the file is shown relative to `root`.
+fn print_file(root: &Path, cwd: &Path, arg: &str) -> ExitCode {
+    // Lexical rather than canonicalize, which would fail for a path deleted
+    // from the working tree but still in HEAD.
+    let mut absolute = PathBuf::new();
+    for part in cwd.join(arg).components() {
+        match part {
+            Component::ParentDir => {
+                absolute.pop();
+            }
+            Component::CurDir => {}
+            part => absolute.push(part),
+        }
+    }
+    let Ok(path) = absolute.strip_prefix(root) else {
+        eprintln!("workbench: {arg} is outside the repository");
+        return ExitCode::FAILURE;
+    };
+    // Checked before the history walk so a typo fails fast.
+    let spec = format!("HEAD:{}", path.display());
+    if !history::git(root, &["cat-file", "-t", &spec]).is_ok_and(|t| t.trim() == "blob") {
+        eprintln!("workbench: {} is not a file in HEAD", path.display());
+        return ExitCode::FAILURE;
+    }
+    let report = match report::gather(root) {
+        Ok(report) => report,
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some(file) = report.file(path) else {
+        eprintln!(
+            "workbench: {} is skipped, as workbench ignores binary, generated and hidden files",
+            path.display()
+        );
+        return ExitCode::FAILURE;
+    };
+    print!("{}", report::text::file(&report, &file));
+    ExitCode::SUCCESS
 }
 
 fn find_repo_root(start: &Path) -> Option<PathBuf> {

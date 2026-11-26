@@ -7,18 +7,34 @@ description: Check code quality in this repo with the workbench CLI, which finds
 
 `workbench` is a CLI installed in this repo's environment. Run it from anywhere inside the repo.
 
-## After writing code
+## After making changes, before committing
 
-Run `workbench dupes` and look for any group that includes a file you changed. A match means the code you wrote already exists elsewhere, even if names differ. Prefer reusing or extracting the existing code over keeping both copies, unless the copies are meant to evolve independently.
+Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only problems your changes introduced, not ones that were already there. On a branch, pass `--base main` to check everything since the branch started.
+
+- Exit 0: nothing introduced. Carry on.
+- Exit 1: problems found, listed on stdout.
+- Exit 2: workbench couldn't run, such as a bad `--base`. The error is on stderr.
+
+Each finding is currently duplicated code:
+
+```
+Duplicated code
+  new       src/billing.rs:40-58
+  existing  src/orders.rs:12-30
+```
+
+`new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
+
+Duplication is fine when the copies are meant to evolve independently, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
 
 ## When asked what to refactor
 
-Run `workbench report --out /tmp/workbench-report.html` and read the HTML. Each section lists:
+Run `workbench report --text`. It gives file length trends for the whole repo and for each language, then lists:
 
 - **Hotspots:** files ranked by lines × changes in the last 90 days. Long files that keep changing are where refactoring pays off most.
-- **Duplicated code:** the largest groups of structurally identical code.
+- **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location.
 
-Run `workbench` alone for overall file length stats.
+Before significantly reworking a file, run `workbench file <path>` to see its history, hotspot rank and the code it duplicates.
 
 ## Limits
 

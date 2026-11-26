@@ -1,0 +1,80 @@
+---
+source: tests/fixtures.rs
+expression: "run_on_fixture(\"zod\", &[\"report\", \"--text\"])"
+---
+# zod
+2330 commits, 2020-03-07 to 2026-11-22
+
+## All files
+files        19 → 622
+median lines 31 → 80
+mean lines   50.2 → 205.4
+max lines    335 → 5309
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+ 249523   5309       47  packages/zod/src/v4/core/schemas.ts
+ 102396   4876       21  packages/zod/src/v4/classic/tests/to-json-schema.test.ts
+  68552   3608       19  packages/docs/content/api.mdx
+  55860   2940       19  packages/zod/src/v4/classic/schemas.ts
+  49938   2378       21  packages/zod/src/v4/core/compile.ts
+
+### Duplicated code: lines × copies
+- 36 × 60: packages/zod/src/v4/locales/ar.ts:18-53, packages/zod/src/v4/locales/az.ts:18-53, packages/zod/src/v4/locales/be.ts:81-116, packages/zod/src/v4/locales/bg.ts:18-53, packages/zod/src/v4/locales/bn.ts:18-53, +55 more files
+- 120 × 8: packages/zod/src/v4/locales/de.ts:1-121, packages/zod/src/v4/locales/hu.ts:1-122, packages/zod/src/v4/locales/it.ts:1-121, packages/zod/src/v4/locales/nn.ts:1-121, packages/zod/src/v4/locales/no.ts:1-121, +3 more files
+- 51 × 13: packages/zod/src/v4/locales/de.ts:63-114, packages/zod/src/v4/locales/eo.ts:64-116, packages/zod/src/v4/locales/hu.ts:63-115, packages/zod/src/v4/locales/id.ts:61-113, packages/zod/src/v4/locales/it.ts:63-114, +8 more files
+- 9 × 47: packages/zod/src/v4/locales/ar.ts:63-71, packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, +42 more files
+- 53 × 8: packages/zod/src/v4/locales/ca.ts:61-114, packages/zod/src/v4/locales/fr-CA.ts:61-114, packages/zod/src/v4/locales/is.ts:63-117, packages/zod/src/v4/locales/ka.ts:66-121, packages/zod/src/v4/locales/mk.ts:63-116, +3 more files
+
+## TypeScript
+files        18 → 517
+median lines 31 → 83
+mean lines   52.4 → 201.6
+max lines    335 → 5309
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+  34554   1329       26  packages/zod/src/v4/core/util.ts
+
+## Markdown
+files        1 → 46
+median lines 2 → 174.5
+mean lines   2 → 458.2
+max lines    2 → 3608
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+  17622   2937        6  packages/docs-v3/home.md
+   4080    510        8  packages/docs/content/blog/zod-4-5.mdx
+   3185    455        7  packages/docs/content/error-customization.mdx
+   3022   3022        1  packages/docs-v3/README_KO.md
+
+## JavaScript
+files        18 → 7
+median lines 41 → 30
+mean lines   58.9 → 62.3
+max lines    175 → 271
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+    271    271        1  packages/docs/next.config.mjs
+     59     59        1  scripts/chrome-devtools-mcp.mjs
+     36     36        1  packages/bench/typia-case/build/index.cjs
+
+## CSS
+files        2 → 2
+median lines 112.5 → 90.5
+mean lines   112.5 → 90.5
+max lines    224 → 115
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+    230    115        2  packages/docs/app/global.css
+
+## Shell
+files        1 → 1
+median lines 14 → 14
+mean lines   14 → 14
+max lines    14 → 14
+
+Language sections omit entries already listed under All files.

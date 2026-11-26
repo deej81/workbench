@@ -52,39 +52,40 @@ pub fn commits(root: &Path) -> io::Result<Vec<Commit>> {
 pub struct History {
     root: PathBuf,
     ignored: Override,
-    cat_file: Child,
-    requests: ChildStdin,
-    responses: BufReader<ChildStdout>,
+    blobs: Blobs,
     lines_by_blob: HashMap<String, Option<usize>>,
     changes_since: i64,
     previous_commit: Option<String>,
     previous_blobs: HashMap<PathBuf, String>,
     changes: HashMap<PathBuf, usize>,
+    commits_read: usize,
+    versions: HashMap<PathBuf, Vec<Version>>,
+}
+
+/// A path's line count from a commit until its next version. Recorded only when
+/// the blob changes, so memory grows with changes rather than commits × files.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Version {
+    /// Index of the commit, in the order commits were read.
+    pub commit: usize,
+    /// `None` from when the path is deleted or becomes binary.
+    pub lines: Option<usize>,
 }
 
 impl History {
     /// Only commits at or after `changes_since` count towards `changes`.
     pub fn open(root: &Path, changes_since: i64) -> io::Result<Self> {
-        let mut cat_file = Command::new("git")
-            .arg("-C")
-            .arg(root)
-            .args(["cat-file", "--batch"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let requests = cat_file.stdin.take().expect("stdin is piped");
-        let responses = BufReader::new(cat_file.stdout.take().expect("stdout is piped"));
         Ok(History {
             root: root.to_path_buf(),
             ignored: files::ignored(root),
-            cat_file,
-            requests,
-            responses,
+            blobs: Blobs::open(root)?,
             lines_by_blob: HashMap::new(),
             changes_since,
             previous_commit: None,
             previous_blobs: HashMap::new(),
             changes: HashMap::new(),
+            commits_read: 0,
+            versions: HashMap::new(),
         })
     }
 
@@ -94,8 +95,12 @@ impl History {
         &self.changes
     }
 
+    /// Every path's versions in the commits read so far, oldest first.
+    pub fn into_versions(self) -> HashMap<PathBuf, Vec<Version>> {
+        self.versions
+    }
+
     pub fn file_lengths(&mut self, commit: &Commit) -> io::Result<Vec<(PathBuf, usize)>> {
-        let tree = git(&self.root, &["ls-tree", "-r", "-z", &commit.id])?;
         let in_window = commit.time >= self.changes_since;
         // Diffs are only needed to spot rewrites, which only matter inside the window.
         let removed = match (&self.previous_commit, in_window) {
@@ -104,27 +109,20 @@ impl History {
         };
         let mut blobs = HashMap::new();
         let mut lengths = Vec::new();
-        for entry in tree.split_terminator('\0') {
-            let Some((meta, path)) = entry.split_once('\t') else {
-                continue;
-            };
-            let mut meta = meta.split(' ');
-            let (Some(mode), Some("blob"), Some(blob)) = (meta.next(), meta.next(), meta.next())
-            else {
-                continue;
-            };
-            let path = PathBuf::from(path);
-            // Symlinks and hidden files are skipped by the working tree walk, so
-            // they are skipped here too to keep HEAD consistent with it.
-            if mode == "120000"
-                || is_hidden(&path)
-                || self.ignored.matched(&path, false).is_ignore()
-            {
-                continue;
-            }
-            if let Some(lines) = self.line_count(blob)? {
+        for (path, blob) in tree_files(&self.root, &self.ignored, &commit.id)? {
+            if let Some(lines) = self.line_count(&blob)? {
                 let previous_blob = self.previous_blobs.get(&path);
-                if in_window && previous_blob.is_none_or(|b| b != blob) {
+                let changed = previous_blob.is_none_or(|b| *b != blob);
+                if changed {
+                    self.versions
+                        .entry(path.clone())
+                        .or_default()
+                        .push(Version {
+                            commit: self.commits_read,
+                            lines: Some(lines),
+                        });
+                }
+                if in_window && changed {
                     let previous_lines = previous_blob
                         .and_then(|b| self.lines_by_blob.get(b).copied().flatten())
                         .unwrap_or(0);
@@ -134,12 +132,25 @@ impl History {
                     let count = self.changes.entry(path.clone()).or_default();
                     *count = if rewritten { 1 } else { *count + 1 };
                 }
-                blobs.insert(path.clone(), blob.to_string());
+                blobs.insert(path.clone(), blob);
                 lengths.push((path, lines));
+            }
+        }
+        for path in self.previous_blobs.keys() {
+            if !blobs.contains_key(path) {
+                let versions = self
+                    .versions
+                    .get_mut(path)
+                    .expect("read paths have versions");
+                versions.push(Version {
+                    commit: self.commits_read,
+                    lines: None,
+                });
             }
         }
         self.previous_blobs = blobs;
         self.previous_commit = Some(commit.id.clone());
+        self.commits_read += 1;
         Ok(lengths)
     }
 
@@ -147,6 +158,66 @@ impl History {
         if let Some(&lines) = self.lines_by_blob.get(blob) {
             return Ok(lines);
         }
+        let lines = files::line_count(&self.blobs.read(blob)?);
+        self.lines_by_blob.insert(blob.to_string(), lines);
+        Ok(lines)
+    }
+}
+
+/// Paths and blob ids of the files worth analysing at a commit.
+pub fn tree_files(
+    root: &Path,
+    ignored: &Override,
+    commit: &str,
+) -> io::Result<Vec<(PathBuf, String)>> {
+    let tree = git(root, &["ls-tree", "-r", "-z", commit])?;
+    Ok(tree
+        .split_terminator('\0')
+        .filter_map(|entry| {
+            let (meta, path) = entry.split_once('\t')?;
+            let mut meta = meta.split(' ');
+            let (Some(mode), Some("blob"), Some(blob)) = (meta.next(), meta.next(), meta.next())
+            else {
+                return None;
+            };
+            let path = PathBuf::from(path);
+            // Symlinks and hidden files are skipped by the working tree walk, so
+            // they are skipped here too to keep commits consistent with it.
+            if mode == "120000" || is_hidden(&path) || ignored.matched(&path, false).is_ignore() {
+                return None;
+            }
+            Some((path, blob.to_string()))
+        })
+        .collect())
+}
+
+/// Reads blobs through one long-running `git cat-file`, because starting a
+/// process per blob is slow across a whole repo.
+pub struct Blobs {
+    cat_file: Child,
+    requests: ChildStdin,
+    responses: BufReader<ChildStdout>,
+}
+
+impl Blobs {
+    pub fn open(root: &Path) -> io::Result<Self> {
+        let mut cat_file = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let requests = cat_file.stdin.take().expect("stdin is piped");
+        let responses = BufReader::new(cat_file.stdout.take().expect("stdout is piped"));
+        Ok(Blobs {
+            cat_file,
+            requests,
+            responses,
+        })
+    }
+
+    pub fn read(&mut self, blob: &str) -> io::Result<Vec<u8>> {
         writeln!(self.requests, "{blob}")?;
         self.requests.flush()?;
         let mut header = String::new();
@@ -160,13 +231,11 @@ impl History {
         let mut contents = vec![0; size + 1];
         self.responses.read_exact(&mut contents)?;
         contents.pop();
-        let lines = files::line_count(&contents);
-        self.lines_by_blob.insert(blob.to_string(), lines);
-        Ok(lines)
+        Ok(contents)
     }
 }
 
-impl Drop for History {
+impl Drop for Blobs {
     fn drop(&mut self) {
         let _ = self.cat_file.kill();
         let _ = self.cat_file.wait();
@@ -193,8 +262,11 @@ fn is_hidden(path: &Path) -> bool {
         .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
 }
 
-fn git(root: &Path, args: &[&str]) -> io::Result<String> {
+pub fn git(root: &Path, args: &[&str]) -> io::Result<String> {
+    // Without this, `git diff` may rewrite the index to refresh its cached file
+    // stats, and workbench should only ever read the repo.
     let output = Command::new("git")
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .arg("-C")
         .arg(root)
         .args(args)
@@ -348,5 +420,56 @@ mod tests {
         assert_eq!(lengths[1], vec![file("a.rs", 2), file("b.rs", 3)]);
         // a.rs is unchanged, so only the new b.rs blob is read in the second commit.
         assert_eq!(history.lines_by_blob.len(), 4);
+    }
+
+    #[test]
+    fn records_versions_only_when_a_file_changes() {
+        let dir = std::env::temp_dir().join(format!("workbench-versions-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        run(&dir, &["init", "--quiet"]);
+
+        fs::write(dir.join("a.rs"), "1\n").unwrap();
+        fs::write(dir.join("b.rs"), "1\n").unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 1000);
+
+        fs::write(dir.join("a.rs"), "1\n2\n").unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 2000);
+
+        commit_at(&dir, 3000);
+
+        run(&dir, &["rm", "--quiet", "b.rs"]);
+        commit_at(&dir, 4000);
+
+        // The same length with different content is still a new version.
+        fs::write(dir.join("a.rs"), "1\n3\n").unwrap();
+        fs::write(dir.join("b.rs"), "1\n2\n3\n").unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 5000);
+
+        let mut history = History::open(&dir, 0).unwrap();
+        for commit in commits(&dir).unwrap() {
+            history.file_lengths(&commit).unwrap();
+        }
+        fs::remove_dir_all(&dir).unwrap();
+
+        let version = |commit, lines| Version { commit, lines };
+        let expected = HashMap::from([
+            (
+                PathBuf::from("a.rs"),
+                vec![
+                    version(0, Some(1)),
+                    version(1, Some(2)),
+                    version(4, Some(2)),
+                ],
+            ),
+            (
+                PathBuf::from("b.rs"),
+                vec![version(0, Some(1)), version(3, None), version(4, Some(3))],
+            ),
+        ]);
+        assert_eq!(history.into_versions(), expected);
     }
 }

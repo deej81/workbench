@@ -1,0 +1,59 @@
+---
+source: tests/fixtures.rs
+expression: "run_on_fixture(\"ripgrep\", &[\"report\", \"--text\"])"
+---
+# ripgrep
+2309 commits, 2016-02-27 to 2026-11-24
+
+## All files
+files        9 → 196
+median lines 21 → 99
+mean lines   25.9 → 359.2
+max lines    72 → 8153
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+  73377   8153        9  crates/core/flags/defs.rs
+  15280   1910        8  tests/regression.rs
+  15255   3051        5  crates/ignore/src/walk.rs
+  12048   4016        3  crates/printer/src/standard.rs
+  10234   1462        7  crates/globset/src/lib.rs
+
+### Duplicated code: lines × copies
+- 28 × 19: crates/core/flags/defs.rs:2614-2641,3383-3411,3639-3668,4185-4219,4580-4622,4759-4789,4808-4835,4855-4882,4901-4929,4949-4978,4998-5027,5047-5084,5103-5131,5150-5178,5198-5233,5252-5306,5445-5485,6887-6924,7192-7219
+- 50 × 6: crates/searcher/src/searcher/glue.rs:1097-1146,1149-1207,1210-1267,1270-1342,1345-1416,1419-1492
+- 10 × 16: crates/core/flags/defs.rs:3672-3681,4223-4234,4626-4636,4793-4802,4839-4849,4886-4895,4933-4943,4982-4992,5031-5041,5088-5097,5135-5144,5182-5192,5237-5246,5489-5499,6928-6937,7223-7232
+- 14 × 9: tests/misc.rs:962-975,977-990,1009-1022,1024-1037,1039-1052,1054-1067,1069-1082,1084-1097,1099-1112
+- 26 × 5: crates/printer/src/standard.rs:3057-3082,3085-3111,3323-3348,3351-3377,3380-3406
+
+## Rust
+files        1 → 105
+median lines 72 → 222
+mean lines   72 → 557.4
+max lines    72 → 8153
+
+## Markdown
+files        1 → 22
+median lines 63 → 37.5
+mean lines   63 → 244.2
+max lines    63 → 1971
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+   5155   1031        5  GUIDE.md
+   2182   1091        2  FAQ.md
+   1971   1971        1  CHANGELOG.md
+    541    541        1  README.md
+     88     88        1  crates/ignore/benches/README.md
+
+## Shell
+files        4 → 3
+median lines 54.5 → 107
+mean lines   51 → 283
+max lines    60 → 713
+
+### Hotspots: lines × changes in the last 90 days
+  score  lines  changes  path
+   3565    713        5  crates/core/flags/complete/rg.zsh
+
+Language sections omit entries already listed under All files.

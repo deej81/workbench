@@ -1,0 +1,218 @@
+use std::collections::{BTreeSet, HashMap};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::dupes::{self, Group};
+use crate::history::{self, Commit, History, Version};
+use crate::language;
+use crate::stats::{self, Summary};
+
+pub mod html;
+pub mod text;
+
+const TOP_FILES: usize = 5;
+// Measured back from the HEAD commit rather than now, so the fixture reports
+// don't change as time passes.
+pub const CHANGE_WINDOW_DAYS: i64 = 90;
+
+/// Everything the reports show, gathered in one pass over history so that every
+/// output renders the same data.
+pub struct Report {
+    pub name: String,
+    /// Oldest first.
+    pub commits: Vec<Commit>,
+    /// All files first, then each language with the most files first.
+    pub sections: Vec<Section>,
+    /// Every file at HEAD changed in the window, highest score first.
+    pub hotspots: Vec<Hotspot>,
+    pub groups: Vec<Group>,
+    versions: HashMap<PathBuf, Vec<Version>>,
+}
+
+pub struct Section {
+    pub name: &'static str,
+    /// One per commit, `None` where the section had no files.
+    pub points: Vec<Option<Summary>>,
+    pub hotspots: Vec<Hotspot>,
+    pub dupes: Vec<Group>,
+}
+
+#[derive(Clone)]
+pub struct Hotspot {
+    pub path: PathBuf,
+    pub lines: usize,
+    pub changes: usize,
+}
+
+impl Hotspot {
+    // Lines stand in for complexity until code is parsed.
+    pub fn score(&self) -> usize {
+        self.lines * self.changes
+    }
+}
+
+/// What the report knows about one file at HEAD.
+pub struct FileReport<'a> {
+    pub path: &'a Path,
+    pub language: Option<&'static str>,
+    pub lines: usize,
+    /// Commits in the window that changed it, since any rewrite.
+    pub changes: usize,
+    /// 1-based position in `Report::hotspots`, if it changed in the window.
+    pub rank: Option<usize>,
+    /// Oldest first, each holding until the next.
+    pub versions: &'a [Version],
+    /// Groups with a copy in this file, including the copies elsewhere.
+    pub dupes: Vec<&'a Group>,
+}
+
+impl FileReport<'_> {
+    pub fn score(&self) -> usize {
+        self.lines * self.changes
+    }
+
+    pub fn peak(&self) -> usize {
+        self.versions
+            .iter()
+            .filter_map(|v| v.lines)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+pub fn gather(root: &Path) -> io::Result<Report> {
+    let commits = history::commits(root)?;
+    let head_time = commits.last().map_or(0, |c| c.time);
+    let mut history = History::open(root, head_time - CHANGE_WINDOW_DAYS * 24 * 60 * 60)?;
+    let mut overall = Vec::with_capacity(commits.len());
+    let mut by_language: Vec<Vec<Option<Summary>>> =
+        language::ALL.iter().map(|_| Vec::new()).collect();
+    let mut head = Vec::new();
+    for commit in &commits {
+        let files = history.file_lengths(commit)?;
+        overall.push(Summary::new(files.iter().map(|(_, len)| *len).collect()));
+        for (points, summary) in by_language.iter_mut().zip(stats::by_language(&files)) {
+            points.push(summary);
+        }
+        head = files;
+    }
+    let mut hotspots: Vec<Hotspot> = head
+        .into_iter()
+        .filter_map(|(path, lines)| {
+            let changes = *history.changes().get(&path)?;
+            Some(Hotspot {
+                path,
+                lines,
+                changes,
+            })
+        })
+        .collect();
+    // Ties are broken by path so the order is deterministic.
+    hotspots.sort_by(|a, b| b.score().cmp(&a.score()).then(a.path.cmp(&b.path)));
+    // Duplicates come from the working tree rather than HEAD, because parsing
+    // reuses the same walk as `workbench dupes`.
+    let groups = dupes::find(root);
+    let group_language = |group: &Group| {
+        group
+            .copies
+            .first()
+            .and_then(|copy| language::for_path(&copy.path))
+            .map(|l| l.name())
+    };
+
+    let mut languages: Vec<Section> = language::ALL
+        .iter()
+        .zip(by_language)
+        .filter(|(_, points)| points.iter().any(Option::is_some))
+        .map(|(lang, points)| Section {
+            name: lang.name(),
+            points,
+            hotspots: hotspots
+                .iter()
+                .filter(|h| language::for_path(&h.path).is_some_and(|l| l.name() == lang.name()))
+                .take(TOP_FILES)
+                .cloned()
+                .collect(),
+            dupes: groups
+                .iter()
+                .filter(|g| group_language(g) == Some(lang.name()))
+                .take(TOP_FILES)
+                .cloned()
+                .collect(),
+        })
+        .collect();
+    languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
+    let mut sections = vec![Section {
+        name: "All files",
+        points: overall,
+        hotspots: hotspots.iter().take(TOP_FILES).cloned().collect(),
+        dupes: groups.iter().take(TOP_FILES).cloned().collect(),
+    }];
+    sections.extend(languages);
+
+    Ok(Report {
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        commits,
+        sections,
+        hotspots,
+        groups,
+        versions: history.into_versions(),
+    })
+}
+
+impl Section {
+    fn files_at_head(&self) -> usize {
+        self.points
+            .last()
+            .and_then(Option::as_ref)
+            .map_or(0, |s| s.files)
+    }
+}
+
+impl Report {
+    /// `None` unless `path`, relative to the repo root, is a file workbench
+    /// analyses at HEAD.
+    pub fn file(&self, path: &Path) -> Option<FileReport<'_>> {
+        let (path, versions) = self.versions.get_key_value(path)?;
+        let lines = versions.last()?.lines?;
+        let rank = self.hotspots.iter().position(|h| h.path == *path);
+        Some(FileReport {
+            path,
+            language: language::for_path(path).map(|l| l.name()),
+            lines,
+            changes: rank.map_or(0, |i| self.hotspots[i].changes),
+            rank: rank.map(|i| i + 1),
+            versions,
+            dupes: self
+                .groups
+                .iter()
+                .filter(|g| g.copies.iter().any(|c| c.path == *path))
+                .collect(),
+        })
+    }
+
+    /// Files shown in any section's tables that have a `FileReport`. Copies only
+    /// in the working tree have no history, so they're left out.
+    pub fn highlighted_files(&self) -> BTreeSet<&Path> {
+        self.sections
+            .iter()
+            .flat_map(|s| {
+                let hotspots = s.hotspots.iter().map(|h| h.path.as_path());
+                let copies = s.dupes.iter().flat_map(|g| g.copies.iter());
+                hotspots.chain(copies.map(|c| c.path.as_path()))
+            })
+            .filter(|path| self.file(path).is_some())
+            .collect()
+    }
+}
+
+pub fn format_value(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{value}")
+    } else {
+        format!("{value:.1}")
+    }
+}

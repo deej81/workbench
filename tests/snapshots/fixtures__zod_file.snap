@@ -1,0 +1,31 @@
+---
+source: tests/fixtures.rs
+expression: "run_on_fixture(\"zod\", &[\"file\", \"packages/zod/src/v4/core/schemas.ts\"])"
+---
+# packages/zod/src/v4/core/schemas.ts
+language  TypeScript
+lines     5309
+changes   47 in the last 90 days, since any rewrite
+hotspot   #1 of 301, score 249523
+history   3802 lines on 2025-05-19 → 5309 now, peak 5309, 188 versions
+
+### Duplicated code: lines × copies
+- 32 × 4: packages/zod/src/v4/core/checks.ts:690-721, packages/zod/src/v4/core/compile.ts:931-962, packages/zod/src/v4/core/schemas.ts:60-91, packages/zod/src/v4/core/util.ts:30-61
+- 36 × 3: packages/zod/src/v4/core/compile.ts:931-966, packages/zod/src/v4/core/schemas.ts:60-95, packages/zod/src/v4/core/util.ts:30-65
+- 37 × 2: packages/zod/src/v4/core/compile.ts:931-967, packages/zod/src/v4/core/schemas.ts:60-96
+- 26 × 2: packages/zod/src/v4/core/schemas.ts:5239-5264,5280-5305
+- 12 × 3: packages/zod/src/v4/core/schemas.ts:1538-1549,1581-1592,1754-1765
+- 19 × 2: packages/zod/src/v4/core/schemas.ts:1044-1062,1082-1100
+- 16 × 2: packages/zod/src/v4/core/schemas.ts:400-416,1470-1485
+- 16 × 2: packages/zod/src/v4/core/schemas.ts:917-932,999-1017
+- 16 × 2: packages/zod/src/v4/core/schemas.ts:1535-1550,1751-1766
+- 15 × 2: packages/zod/src/v4/core/schemas.ts:1147-1164,1197-1211
+- 15 × 2: packages/zod/src/v4/core/schemas.ts:3360-3374,3452-3466
+- 13 × 2: packages/zod/src/v4/core/schemas.ts:1942-1954,1986-1998
+- 11 × 2: packages/zod/src/v4/core/schemas.ts:620-630,632-642
+- 9 × 2: packages/zod/src/v4/core/schemas.ts:4488-4496,4548-4556
+- 8 × 2: packages/zod/src/v4/core/schemas.ts:3346-3353,3434-3441
+- 8 × 2: packages/zod/src/v4/core/schemas.ts:4062-4069,4668-4675
+- 7 × 2: packages/zod/src/v4/core/schemas.ts:4571-4577,4577-4583
+- 7 × 2: packages/zod/src/v4/core/schemas.ts:4596-4602,4602-4608
+- 5 × 2: packages/zod/src/v4/core/schemas.ts:2155-2159,2254-2258

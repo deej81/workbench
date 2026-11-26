@@ -15,6 +15,7 @@ use crate::language::{self, Language};
 // mostly add short boilerplate, like one-line clauses and test setup.
 const MIN_TOKENS: usize = 50;
 
+#[derive(Clone)]
 pub struct Location {
     pub path: PathBuf,
     /// 1-based.
@@ -22,8 +23,12 @@ pub struct Location {
     bytes: Range<usize>,
 }
 
+#[derive(Clone)]
 pub struct Group {
     pub copies: Vec<Location>,
+    /// The same for every copy, wherever and whenever it appears, so groups can
+    /// be matched between commits.
+    pub fingerprint: u64,
     nodes: usize,
 }
 
@@ -51,31 +56,20 @@ pub fn find(root: &Path) -> Vec<Group> {
     }))
 }
 
-fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
-    let mut found: HashMap<u64, Group> = HashMap::new();
-    let mut parser = Parser::new();
-    for (path, source) in files {
-        let Some(lang) = language::for_path(&path) else {
-            continue;
-        };
-        let Some(grammar) = lang.grammar(&path) else {
-            continue;
-        };
-        parser
-            .set_language(&grammar)
-            .expect("grammar is compatible with the tree-sitter version");
-        let Some(tree) = parser.parse(&source, None) else {
-            continue;
-        };
-        let mut fingerprinter = Fingerprinter {
-            lang,
-            source: &source,
-            path: &path,
-            found: &mut found,
-        };
-        fingerprinter.visit(tree.root_node());
-    }
+/// How many times each structure appears, including single copies and copies
+/// nested inside bigger ones, so a group can be compared with how much of it
+/// already existed even where it wasn't reported as its own group.
+pub fn copies_by_fingerprint(
+    files: impl Iterator<Item = (PathBuf, Vec<u8>)>,
+) -> HashMap<u64, usize> {
+    fingerprint(files)
+        .into_iter()
+        .map(|(hash, group)| (hash, group.copies.len()))
+        .collect()
+}
 
+fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
+    let found = fingerprint(files);
     let mut groups: Vec<Group> = found
         .into_values()
         .filter(|group| group.copies.len() > 1)
@@ -118,6 +112,33 @@ fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
             .then(a.copies[0].lines.start().cmp(b.copies[0].lines.start()))
     });
     groups
+}
+
+fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> HashMap<u64, Group> {
+    let mut found: HashMap<u64, Group> = HashMap::new();
+    let mut parser = Parser::new();
+    for (path, source) in files {
+        let Some(lang) = language::for_path(&path) else {
+            continue;
+        };
+        let Some(grammar) = lang.grammar(&path) else {
+            continue;
+        };
+        parser
+            .set_language(&grammar)
+            .expect("grammar is compatible with the tree-sitter version");
+        let Some(tree) = parser.parse(&source, None) else {
+            continue;
+        };
+        let mut fingerprinter = Fingerprinter {
+            lang,
+            source: &source,
+            path: &path,
+            found: &mut found,
+        };
+        fingerprinter.visit(tree.root_node());
+    }
+    found
 }
 
 struct Fingerprinter<'a> {
@@ -171,6 +192,7 @@ impl Fingerprinter<'_> {
         if tokens >= MIN_TOKENS {
             let group = self.found.entry(hash).or_insert_with(|| Group {
                 copies: Vec::new(),
+                fingerprint: hash,
                 nodes,
             });
             let end = node.end_position();

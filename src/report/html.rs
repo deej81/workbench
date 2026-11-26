@@ -1,0 +1,364 @@
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS};
+use crate::dupes::Group;
+use crate::history::{Commit, Version};
+use crate::stats::Summary;
+
+const WIDTH: f64 = 400.0;
+const HEIGHT: f64 = 180.0;
+const LEFT: f64 = 48.0;
+const RIGHT: f64 = 8.0;
+const TOP: f64 = 8.0;
+const BOTTOM: f64 = 24.0;
+/// Next to the report, so its relative links work when opened from disk.
+const PAGES_DIR: &str = "report-files";
+
+type Metric = fn(&Summary) -> f64;
+
+/// Writes the report to `out`, and a page for each file it highlights to
+/// `report-files/` beside it.
+pub fn write(report: &Report, out: &Path) -> io::Result<()> {
+    let dir = out.parent().unwrap_or(Path::new(""));
+    fs::create_dir_all(dir)?;
+    let pages = report.highlighted_files();
+    let links = Links {
+        pages: &pages,
+        up: String::new(),
+    };
+    fs::write(out, render(report, &links))?;
+
+    let report_name = out
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    for path in &pages {
+        let file = report.file(path).expect("highlighted files have a report");
+        let mut page = dir.join(PAGES_DIR).join(path).into_os_string();
+        page.push(".html");
+        let page = Path::new(&page);
+        fs::create_dir_all(page.parent().expect("pages are inside PAGES_DIR"))?;
+        let links = Links {
+            pages: &pages,
+            up: "../".repeat(path.components().count()),
+        };
+        fs::write(page, render_file(report, &file, &links, &report_name))?;
+    }
+    Ok(())
+}
+
+/// Links from one page to the file pages, relative so they work from disk.
+struct Links<'a> {
+    pages: &'a BTreeSet<&'a Path>,
+    /// From the current page back to the report's directory.
+    up: String,
+}
+
+impl Links<'_> {
+    fn file(&self, path: &Path, text: &str) -> String {
+        if !self.pages.contains(path) {
+            return text.to_string();
+        }
+        format!(
+            r#"<a href="{}{PAGES_DIR}/{}.html">{text}</a>"#,
+            self.up,
+            url_path(&path.to_string_lossy())
+        )
+    }
+}
+
+fn render(report: &Report, links: &Links) -> String {
+    let name = escape(&report.name);
+    let commits = &report.commits;
+    let mut html = format!("<h1>{name}</h1>\n");
+    if let (Some(first), Some(last)) = (commits.first(), commits.last()) {
+        let _ = writeln!(
+            html,
+            r#"<p class="meta">{} commits, {} to {}</p>"#,
+            commits.len(),
+            first.date,
+            last.date
+        );
+    }
+
+    let metrics: [(&str, Metric); 4] = [
+        ("Files", |s| s.files as f64),
+        ("Median file length (lines)", |s| s.median),
+        ("Mean file length (lines)", |s| s.mean),
+        ("Longest file (lines)", |s| s.max as f64),
+    ];
+    for section in &report.sections {
+        let _ = writeln!(html, "<h2>{}</h2>", section.name);
+        if !section.hotspots.is_empty() {
+            html.push_str(&hotspots_table(&section.hotspots, links));
+        }
+        if !section.dupes.is_empty() {
+            html.push_str(&dupes_table(&section.dupes, links));
+        }
+        html.push_str("<div class=\"charts\">\n");
+        for (title, metric) in metrics {
+            let _ = writeln!(html, "<div><h3>{title}</h3>");
+            let points: Vec<(i64, Option<f64>)> = commits
+                .iter()
+                .zip(&section.points)
+                .map(|(commit, point)| (commit.time, point.as_ref().map(metric)))
+                .collect();
+            html.push_str(&chart(commits, &points));
+            html.push_str("</div>\n");
+        }
+        html.push_str("</div>\n");
+    }
+    page(&format!("{name} · workbench"), &html)
+}
+
+fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &str) -> String {
+    let path = escape(&file.path.to_string_lossy());
+    let name = escape(&report.name);
+    let mut html = format!(
+        "<p class=\"meta\"><a href=\"{}{}\">{name}</a></p>\n<h1>{path}</h1>\n<table>\n",
+        links.up,
+        url_path(report_name)
+    );
+    let mut fact = |label: &str, value: String| {
+        let _ = writeln!(
+            html,
+            "<tr><th>{label}</th><td class=\"num\">{value}</td></tr>"
+        );
+    };
+    if let Some(language) = file.language {
+        fact("Language", language.to_string());
+    }
+    fact("Lines", file.lines.to_string());
+    fact(
+        &format!("Changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite"),
+        file.changes.to_string(),
+    );
+    if let Some(rank) = file.rank {
+        fact(
+            "Hotspot rank",
+            format!("{rank} of {}", report.hotspots.len()),
+        );
+        fact("Hotspot score", file.score().to_string());
+    }
+    fact("Peak lines", file.peak().to_string());
+    html.push_str("</table>\n<div class=\"charts\">\n<div><h3>Lines</h3>\n");
+    html.push_str(&chart(
+        &report.commits,
+        &version_points(&report.commits, file.versions),
+    ));
+    html.push_str("</div>\n</div>\n");
+    if !file.dupes.is_empty() {
+        html.push_str(&dupes_table(file.dupes.iter().copied(), links));
+    }
+    page(&format!("{path} · {name} · workbench"), &html)
+}
+
+fn page(title: &str, body: &str) -> String {
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+:root {{
+  color-scheme: light dark;
+  --bg: #fcfcfb; --text: #0b0b0b; --muted: #5f5e58; --grid: #e1e0d9; --axis: #c3c2b7; --line: #2a78d6;
+}}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    --bg: #1a1a19; --text: #f0efec; --muted: #c3c2b7; --grid: #2c2c2a; --axis: #383835; --line: #3987e5;
+  }}
+}}
+body {{ background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; max-width: 840px; margin: 2rem auto; padding: 0 16px; }}
+h2 {{ font-size: 1.1rem; margin: 2.5rem 0 0.5rem; }}
+h3 {{ font-size: 0.9rem; font-weight: 500; margin: 0 0 0.25rem; }}
+.meta, svg text {{ color: var(--muted); fill: var(--muted); }}
+a {{ color: inherit; text-decoration-color: var(--axis); }}
+.charts {{ display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.5rem; }}
+@media (max-width: 600px) {{ .charts {{ grid-template-columns: 1fr; }} }}
+table {{ border-collapse: collapse; margin: 0 0 1.25rem; font-size: 0.85rem; width: 100%; }}
+td, th {{ padding: 0.2rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }}
+th {{ text-align: left; font-weight: 500; }}
+.num {{ text-align: right; padding-left: 1rem; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }}
+svg {{ width: 100%; height: auto; }}
+svg text {{ font-size: 12px; }}
+.grid {{ stroke: var(--grid); }}
+.axis {{ stroke: var(--axis); }}
+path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }}
+</style>
+</head>
+<body>
+{body}</body>
+</html>
+"#
+    )
+}
+
+fn hotspots_table(hotspots: &[Hotspot], links: &Links) -> String {
+    let mut html = format!(
+        "<h3>Hotspots (lines × changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite)</h3>\n<table>\n"
+    );
+    html.push_str("<tr><th>File</th><th class=\"num\">Lines</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
+    for hotspot in hotspots {
+        let _ = writeln!(
+            html,
+            "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+            links.file(&hotspot.path, &escape(&hotspot.path.to_string_lossy())),
+            hotspot.lines,
+            hotspot.changes,
+            hotspot.score()
+        );
+    }
+    html.push_str("</table>\n");
+    html
+}
+
+fn dupes_table<'a>(groups: impl IntoIterator<Item = &'a Group>, links: &Links) -> String {
+    let mut html = String::from("<h3>Duplicated code</h3>\n<table>\n");
+    html.push_str(
+        "<tr><th>Copies</th><th class=\"num\">Lines</th><th class=\"num\">Duplicated</th></tr>\n",
+    );
+    for group in groups {
+        let copies: Vec<String> = group
+            .copies
+            .iter()
+            .map(|copy| {
+                let text = format!(
+                    "{}:{}-{}",
+                    escape(&copy.path.to_string_lossy()),
+                    copy.lines.start(),
+                    copy.lines.end()
+                );
+                links.file(&copy.path, &text)
+            })
+            .collect();
+        let _ = writeln!(
+            html,
+            "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+            copies.join("<br>"),
+            group.lines(),
+            group.duplicated_lines()
+        );
+    }
+    html.push_str("</table>\n");
+    html
+}
+
+/// Chart points for a file's line count, drawn as if it were plotted at every
+/// commit, but with points only either side of each change to keep pages small.
+fn version_points(commits: &[Commit], versions: &[Version]) -> Vec<(i64, Option<f64>)> {
+    let lines = |v: &Version| v.lines.map(|n| n as f64);
+    let mut points = Vec::new();
+    let mut previous: Option<&Version> = None;
+    for version in versions {
+        if let Some(previous) = previous.filter(|p| p.commit + 1 < version.commit) {
+            points.push((commits[version.commit - 1].time, lines(previous)));
+        }
+        points.push((commits[version.commit].time, lines(version)));
+        previous = Some(version);
+    }
+    if let (Some(last), Some(head)) = (previous, commits.last()) {
+        if last.commit + 1 < commits.len() {
+            points.push((head.time, lines(last)));
+        }
+    }
+    points
+}
+
+/// `points` are commit times with a value, or `None` for a gap in the line.
+fn chart(commits: &[Commit], points: &[(i64, Option<f64>)]) -> String {
+    let plot_width = WIDTH - LEFT - RIGHT;
+    let plot_height = HEIGHT - TOP - BOTTOM;
+    let start = commits.first().map_or(0, |c| c.time);
+    let span = commits.last().map_or(0, |c| c.time) - start;
+    let x = |time: i64| {
+        if span == 0 {
+            LEFT
+        } else {
+            LEFT + (time - start) as f64 / span as f64 * plot_width
+        }
+    };
+    let max = points
+        .iter()
+        .filter_map(|(_, value)| *value)
+        .fold(0.0, f64::max);
+    let y = |value: f64| TOP + plot_height - value / max.max(1.0) * plot_height;
+
+    let mut svg = String::new();
+    let _ = writeln!(svg, r#"<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img">"#);
+    let _ = writeln!(
+        svg,
+        r#"<line class="grid" x1="{LEFT}" x2="{}" y1="{TOP}" y2="{TOP}"/>"#,
+        WIDTH - RIGHT
+    );
+    let _ = writeln!(
+        svg,
+        r#"<line class="axis" x1="{LEFT}" x2="{}" y1="{base}" y2="{base}"/>"#,
+        WIDTH - RIGHT,
+        base = TOP + plot_height
+    );
+    let _ = writeln!(
+        svg,
+        r#"<text x="{}" y="{}" text-anchor="end">{}</text>"#,
+        LEFT - 6.0,
+        TOP + 4.0,
+        format_value(max)
+    );
+    let _ = writeln!(
+        svg,
+        r#"<text x="{}" y="{}" text-anchor="end">0</text>"#,
+        LEFT - 6.0,
+        TOP + plot_height + 4.0
+    );
+    if let (Some(first), Some(last)) = (commits.first(), commits.last()) {
+        let _ = writeln!(
+            svg,
+            r#"<text x="{LEFT}" y="{HEIGHT}">{}</text><text x="{}" y="{HEIGHT}" text-anchor="end">{}</text>"#,
+            first.date,
+            WIDTH - RIGHT,
+            last.date
+        );
+    }
+
+    let mut d = String::new();
+    let mut gap = true;
+    for &(time, value) in points {
+        match value {
+            Some(value) => {
+                let command = if gap { 'M' } else { 'L' };
+                let _ = write!(d, "{command}{:.1} {:.1}", x(time), y(value));
+                gap = false;
+            }
+            None => gap = true,
+        }
+    }
+    let _ = writeln!(svg, r#"<path d="{d}"/>"#);
+    svg.push_str("</svg>\n");
+    svg
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Percent-encodes everything but unreserved characters and `/`, so any path
+/// is a valid relative URL and safe inside an attribute.
+fn url_path(path: &str) -> String {
+    let mut url = String::new();
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            url.push(byte as char);
+        } else {
+            let _ = write!(url, "%{byte:02X}");
+        }
+    }
+    url
+}

@@ -3,4 +3,5 @@
 result
 /fixtures
 /.workbench/report.html
+/.workbench/report-files
 /.playwright-mcp
