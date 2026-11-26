@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::mem;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -113,6 +114,24 @@ impl Shape {
             self.hash
         }
     }
+
+    fn leaf(node: Node, text: &str, hashers: Hashers, literal_bytes: usize) -> Shape {
+        Shape {
+            hash: hashers.hasher.finish(),
+            with_values: hashers.with_values.finish(),
+            tokens: 1,
+            nodes: 1,
+            bytes: text.len(),
+            literal_bytes,
+            sql: false,
+            passes_sql: false,
+            values_only: !node.is_named(),
+            pattern: None,
+            delegates: None,
+            names_list: !node.is_named(),
+            inert_tokens: 0,
+        }
+    }
 }
 
 /// Copies mostly of signatures, types and pass-through calls have little that
@@ -155,102 +174,245 @@ struct Clauses<'t> {
     nodes: usize,
 }
 
+/// An interior node being visited, and what its children add up to so far.
+struct Interior<'t> {
+    node: Node<'t>,
+    hashers: Hashers,
+    body: Option<Node<'t>>,
+    pattern: Option<Node<'t>>,
+    key: Option<Node<'t>>,
+    value: Option<Node<'t>>,
+    checked: [Option<Node<'t>>; 4],
+    callee: Option<Node<'t>>,
+    tokens: usize,
+    nodes: usize,
+    bytes: usize,
+    literal_bytes: usize,
+    inert_tokens: usize,
+    passes_sql: bool,
+    calls_sql: bool,
+    values_only: bool,
+    names_list: bool,
+    names: Vec<&'t str>,
+    pattern_matches: Option<u64>,
+    delegates: Option<u64>,
+    arms_delegate_to: Vec<u64>,
+    clauses: Option<Clauses<'t>>,
+    filters: Vec<Vec<(Node<'t>, Shape)>>,
+    key_bytes: usize,
+    value_is_data: bool,
+    callee_drift: usize,
+}
+
+impl<'t> Interior<'t> {
+    fn new(node: Node<'t>, hashers: Hashers, lang: &dyn Language, in_contract: bool) -> Self {
+        let kind = node.kind();
+        let value = node.child_by_field_name("value");
+        Interior {
+            node,
+            hashers,
+            // Grammars name a function's parts with these fields. Loops and
+            // classes have a body but no parameters.
+            body: node
+                .child_by_field_name("parameters")
+                .and_then(|_| node.child_by_field_name("body")),
+            pattern: lang
+                .patterns()
+                .iter()
+                .find(|(pattern_kind, _)| *pattern_kind == kind)
+                .and_then(|(_, field)| node.child_by_field_name(field)),
+            key: value.and_then(|_| node.child_by_field_name("key")),
+            value,
+            // A trait or interface fixes the signatures implementing it, so the
+            // compiler keeps copies of them in step. Elsewhere they can drift.
+            checked: ["parameters", "return_type", "type_parameters", "type"]
+                .map(|field| node.child_by_field_name(field).filter(|_| in_contract)),
+            callee: node
+                .child_by_field_name("function")
+                .or_else(|| node.child_by_field_name("target")),
+            tokens: 0,
+            nodes: 1,
+            bytes: 0,
+            literal_bytes: 0,
+            inert_tokens: 0,
+            passes_sql: false,
+            calls_sql: false,
+            values_only: true,
+            names_list: true,
+            names: Vec::new(),
+            pattern_matches: None,
+            delegates: None,
+            arms_delegate_to: Vec::new(),
+            clauses: None,
+            filters: vec![Vec::new()],
+            key_bytes: 0,
+            value_is_data: false,
+            callee_drift: 0,
+        }
+    }
+
+    fn add_totals(&mut self, child: Node, shape: &Shape) {
+        shape.hash.hash(&mut self.hashers.hasher);
+        shape.with_values.hash(&mut self.hashers.with_values);
+        self.tokens += shape.tokens;
+        self.nodes += shape.nodes;
+        self.bytes += shape.bytes;
+        self.literal_bytes += shape.literal_bytes;
+        self.passes_sql |= shape.sql;
+        self.calls_sql |= shape.passes_sql;
+        self.values_only &= shape.values_only;
+        self.names_list &=
+            shape.names_list && (shape.nodes == 1 || child.kind() == self.node.kind());
+    }
+
+    // A key holding a value is a row of data, like `unit: "Zeichen"`, so
+    // the key counts as data too. A key holding code stays structure. The
+    // key still names a setting, like `validate_unique: false`, and code
+    // setting other options does something else, so it's compared even
+    // where values aren't.
+    fn hash_key_holding_data(&mut self, source: &[u8]) {
+        if let Some(key) = self.key.filter(|_| self.value_is_data) {
+            self.literal_bytes += self.key_bytes;
+            self.values_only = true;
+            let name = key.utf8_text(source).unwrap_or_default();
+            self.hashers.hash(name);
+        }
+    }
+
+    // A query builder like `select_orders!("WHERE o.id = ?")` picks the
+    // table by its name, so the same clause on another table is another
+    // query.
+    fn hash_sql_builder_names(&mut self) {
+        if self.calls_sql {
+            self.hashers.hash(&self.names);
+        }
+    }
+
+    // A match whose arms each pass the call to the variant inside, like
+    // `Disk(x) => x.path()`, is what it delegates to. One arm doing so,
+    // like `fn item -> item.price`, is just a renamable function.
+    fn hash_arm_delegation(&mut self) {
+        self.arms_delegate_to.sort_unstable();
+        for pair in self
+            .arms_delegate_to
+            .windows(2)
+            .filter(|pair| pair[0] == pair[1])
+        {
+            self.hashers.hash(pair[0]);
+        }
+    }
+
+    fn into_shape(self) -> Shape {
+        Shape {
+            hash: self.hashers.hasher.finish(),
+            with_values: self.hashers.with_values.finish(),
+            tokens: self.tokens,
+            nodes: self.nodes,
+            bytes: self.bytes,
+            literal_bytes: self.literal_bytes,
+            sql: false,
+            passes_sql: self.passes_sql,
+            values_only: self.values_only,
+            pattern: self.pattern_matches,
+            delegates: self.delegates,
+            names_list: self.names_list,
+            inert_tokens: self.inert_tokens,
+        }
+    }
+}
+
+fn is_node(candidate: Option<Node>, node: Node) -> bool {
+    candidate.is_some_and(|candidate| candidate.id() == node.id())
+}
+
 impl<'a> Fingerprinter<'a> {
     fn visit(&mut self, node: Node) -> Shape {
         let kind = node.kind();
         let mut hashers = Hashers::new();
         hashers.hash(kind);
         let text = node.utf8_text(self.source).unwrap_or_default();
-        let leaf = |hashers: Hashers, literal_bytes| Shape {
-            hash: hashers.hasher.finish(),
-            with_values: hashers.with_values.finish(),
-            tokens: 1,
-            nodes: 1,
-            bytes: text.len(),
-            literal_bytes,
-            sql: false,
-            passes_sql: false,
-            values_only: !node.is_named(),
-            pattern: None,
-            delegates: None,
-            names_list: !node.is_named(),
-            inert_tokens: 0,
-        };
-
-        let is_name = self.lang.identifiers().contains(&kind);
-        if is_name || self.lang.literals().contains(&kind) {
-            self.leaves.push(node.byte_range());
-            self.leaf_starts.push(node.start_byte());
-        }
-        if is_name {
-            if self.lang.keywords().contains(&text) {
-                hashers.hash(text);
-            }
-            let mut shape = leaf(hashers, 0);
-            shape.names_list = true;
-            return shape;
+        if self.lang.identifiers().contains(&kind) {
+            return self.visit_name(node, text, hashers);
         }
         if self.lang.literals().contains(&kind) {
-            text.split_whitespace()
-                .for_each(|word| word.hash(&mut hashers.with_values));
-            // A query is what a database call does, so two calls running
-            // different queries aren't copies.
-            let sql = is_sql(text);
-            if sql {
-                hashers.hasher = hashers.with_values.clone();
-            }
-            let mut shape = leaf(hashers, text.len());
-            shape.sql = sql;
-            shape.values_only = true;
-            return shape;
+            return self.visit_literal(node, text, hashers);
         }
         if node.child_count() == 0 {
-            return leaf(hashers, 0);
+            return Shape::leaf(node, text, hashers, 0);
         }
+        let shape = self.visit_interior(node, text, hashers);
+        if worth_reporting(MIN_TOKENS, shape.tokens, shape.inert_tokens) {
+            self.record(shape.copy_hash(), shape.nodes, node, node);
+        }
+        shape
+    }
 
-        let mut tokens = 0;
-        let mut nodes = 1;
-        let mut bytes = 0;
-        let mut literal_bytes = 0;
-        let mut names = Vec::new();
-        let mut passes_sql = false;
-        let mut calls_sql = false;
-        let mut values_only = true;
-        let mut pattern_matches = None;
-        let mut delegates = None;
-        let mut arms_delegate_to = Vec::new();
-        let mut names_list = true;
-        let mut clauses = None;
-        let mut filters = vec![Vec::new()];
-        // Grammars name a function's parts with these fields. Loops and
-        // classes have a body but no parameters.
-        let body = node
-            .child_by_field_name("parameters")
-            .and_then(|_| node.child_by_field_name("body"));
-        let pattern = self
-            .lang
-            .patterns()
-            .iter()
-            .find(|(pattern_kind, _)| *pattern_kind == kind)
-            .and_then(|(_, field)| node.child_by_field_name(field));
-        let value = node.child_by_field_name("value");
-        let key = value.and_then(|_| node.child_by_field_name("key"));
-        let mut key_bytes = 0;
-        let mut value_is_data = false;
-        let mut inert_tokens = 0;
-        // A trait or interface fixes the signatures implementing it, so the
-        // compiler keeps copies of them in step. Elsewhere they can drift.
-        let checked = ["parameters", "return_type", "type_parameters", "type"].map(|field| {
-            node.child_by_field_name(field)
-                .filter(|_| self.contracts > 0)
-        });
+    fn visit_name(&mut self, node: Node, text: &str, mut hashers: Hashers) -> Shape {
+        self.show(node);
+        if self.lang.keywords().contains(&text) {
+            hashers.hash(text);
+        }
+        let mut shape = Shape::leaf(node, text, hashers, 0);
+        shape.names_list = true;
+        shape
+    }
+
+    fn visit_literal(&mut self, node: Node, text: &str, mut hashers: Hashers) -> Shape {
+        self.show(node);
+        text.split_whitespace()
+            .for_each(|word| word.hash(&mut hashers.with_values));
+        // A query is what a database call does, so two calls running
+        // different queries aren't copies.
+        let sql = is_sql(text);
+        if sql {
+            hashers.hasher = hashers.with_values.clone();
+        }
+        let mut shape = Shape::leaf(node, text, hashers, text.len());
+        shape.sql = sql;
+        shape.values_only = true;
+        shape
+    }
+
+    fn show(&mut self, leaf: Node) {
+        self.leaves.push(leaf.byte_range());
+        self.leaf_starts.push(leaf.start_byte());
+    }
+
+    fn visit_interior(&mut self, node: Node, text: &str, hashers: Hashers) -> Shape {
+        let mut interior = Interior::new(node, hashers, self.lang, self.contracts > 0);
         let contract = implements_contract(node);
         self.contracts += usize::from(contract);
-        let callee = node
-            .child_by_field_name("function")
-            .or_else(|| node.child_by_field_name("target"));
-        let mut callee_drift = 0;
         let params_before = self.params.len();
+        self.push_params(node);
+        let mut cursor = node.walk();
+        // Comments are extras, and skipping them means a copy with its
+        // comments edited still matches.
+        for child in node
+            .children(&mut cursor)
+            .filter(|c| !c.is_extra() && !self.lang.is_test_item(*c, self.source))
+        {
+            let shape = self.visit(child);
+            self.add_child(&mut interior, child, shape);
+        }
+        self.mark_pass_through(&mut interior);
+        self.params.truncate(params_before);
+        self.contracts -= usize::from(contract);
+
+        self.show_qualified_name(node, text);
+        if let Some(run) = interior.clauses.take() {
+            self.record_clauses(run);
+        }
+        for run in mem::take(&mut interior.filters) {
+            self.record_filters(&run);
+        }
+        interior.hash_key_holding_data(self.source);
+        interior.hash_sql_builder_names();
+        interior.hash_arm_delegation();
+        self.hash_names_list(&mut interior);
+        interior.into_shape()
+    }
+
+    fn push_params(&mut self, node: Node) {
         if let Some(parameters) = node.child_by_field_name("parameters") {
             let mut names = Vec::new();
             self.leaves(parameters, &mut |is_name, text| {
@@ -260,90 +422,85 @@ impl<'a> Fingerprinter<'a> {
             });
             self.params.extend(names);
         }
-        let mut cursor = node.walk();
-        // Comments are extras, and skipping them means a copy with its
-        // comments edited still matches.
-        for child in node
-            .children(&mut cursor)
-            .filter(|c| !c.is_extra() && !self.lang.is_test_item(*c, self.source))
-        {
-            let shape = self.visit(child);
-            // Like a match's patterns, what clauses dispatch on tells the
-            // module around them apart too.
-            if let Some(values) = self.add_clause(&mut clauses, child, &shape) {
-                hashers.hash(values);
-            }
-            shape.hash.hash(&mut hashers.hasher);
-            shape.with_values.hash(&mut hashers.with_values);
-            tokens += shape.tokens;
-            nodes += shape.nodes;
-            bytes += shape.bytes;
-            literal_bytes += shape.literal_bytes;
-            passes_sql |= shape.sql;
-            calls_sql |= shape.passes_sql;
-            values_only &= shape.values_only;
-            names_list &= shape.names_list && (shape.nodes == 1 || child.kind() == kind);
-            if callee.is_some_and(|callee| callee.id() == child.id()) && self.has_call(child) {
-                callee_drift = shape.tokens - shape.inert_tokens;
-            }
-            if checked
-                .iter()
-                .flatten()
-                .any(|checked| checked.id() == child.id())
-            {
-                inert_tokens += shape.tokens;
-            } else {
-                inert_tokens += shape.inert_tokens;
-            }
-            // Matching another enum's variants dispatches on something else,
-            // so two lookup tables of the same shape aren't copies. The match
-            // compares its arms' patterns rather than each arm, so arms with
-            // the same body in one match are still copies of each other.
-            if let Some(words) = shape.pattern {
-                hashers.hash(words);
-            }
-            arms_delegate_to.extend(shape.delegates);
-            if pattern.is_some_and(|pattern| pattern.id() == child.id()) {
-                let (matched, method) = self.read_arm(node, child);
-                pattern_matches = Some(matched);
-                delegates = method;
-            }
-            if body.is_some_and(|body| body.id() == child.id())
-                && shape.values_only
-                && shape.literal_bytes > 0
-            {
-                inert_tokens += shape.tokens - shape.inert_tokens;
-            }
-            if key.is_some_and(|key| key.id() == child.id()) {
-                key_bytes = shape.bytes;
-            }
-            if value.is_some_and(|value| value.id() == child.id()) {
-                value_is_data = shape.values_only && shape.literal_bytes > 0;
-            }
-            if self.lang.identifiers().contains(&child.kind()) {
-                names.push(child.utf8_text(self.source).unwrap_or_default());
-            }
-            if self.lang.filters_rows(child, self.source) {
-                filters.last_mut().unwrap().push((child, shape));
-            } else if child.is_named() && filters.last().is_some_and(|run| !run.is_empty()) {
-                filters.push(Vec::new());
-            }
+    }
+
+    fn add_child<'t>(&mut self, interior: &mut Interior<'t>, child: Node<'t>, shape: Shape)
+    where
+        'a: 't,
+    {
+        // Like a match's patterns, what clauses dispatch on tells the
+        // module around them apart too.
+        if let Some(values) = self.add_clause(&mut interior.clauses, child, &shape) {
+            interior.hashers.hash(values);
         }
+        interior.add_totals(child, &shape);
+        if is_node(interior.callee, child) && self.has_call(child) {
+            interior.callee_drift = shape.tokens - shape.inert_tokens;
+        }
+        if interior
+            .checked
+            .iter()
+            .any(|checked| is_node(*checked, child))
+        {
+            interior.inert_tokens += shape.tokens;
+        } else {
+            interior.inert_tokens += shape.inert_tokens;
+        }
+        // Matching another enum's variants dispatches on something else,
+        // so two lookup tables of the same shape aren't copies. The match
+        // compares its arms' patterns rather than each arm, so arms with
+        // the same body in one match are still copies of each other.
+        if let Some(words) = shape.pattern {
+            interior.hashers.hash(words);
+        }
+        interior.arms_delegate_to.extend(shape.delegates);
+        if is_node(interior.pattern, child) {
+            let (matched, method) = self.read_arm(interior.node, child);
+            interior.pattern_matches = Some(matched);
+            interior.delegates = method;
+        }
+        if is_node(interior.body, child) && shape.values_only && shape.literal_bytes > 0 {
+            interior.inert_tokens += shape.tokens - shape.inert_tokens;
+        }
+        if is_node(interior.key, child) {
+            interior.key_bytes = shape.bytes;
+        }
+        if is_node(interior.value, child) {
+            interior.value_is_data = shape.values_only && shape.literal_bytes > 0;
+        }
+        if self.lang.identifiers().contains(&child.kind()) {
+            interior
+                .names
+                .push(child.utf8_text(self.source).unwrap_or_default());
+        }
+        if self.lang.filters_rows(child, self.source) {
+            interior.filters.last_mut().unwrap().push((child, shape));
+        } else if child.is_named() && interior.filters.last().is_some_and(|run| !run.is_empty()) {
+            interior.filters.push(Vec::new());
+        }
+    }
+
+    fn mark_pass_through(&self, interior: &mut Interior) {
         // A call passing the function's own parameters straight through, like
         // `(**self).matched(searcher, mat)`, has nothing to get wrong. What
         // it's called on still can, when that's a chain of other calls.
-        if self.passes_params_through(node) {
-            inert_tokens = tokens - callee_drift;
+        if self.passes_params_through(interior.node) {
+            interior.inert_tokens = interior.tokens - interior.callee_drift;
         }
         // The compiler checks a struct's fields are all set, so one filled
         // from parameters as they are has nothing else to get wrong.
-        if self.lang.builds_from(node, self.source, &self.params) {
-            inert_tokens = tokens;
+        if self
+            .lang
+            .builds_from(interior.node, self.source, &self.params)
+        {
+            interior.inert_tokens = interior.tokens;
         }
-        self.params.truncate(params_before);
-        self.contracts -= usize::from(contract);
-        // A name read alone can be ambiguous, so one qualified by another,
-        // like `Dates.month`, is shown with it.
+    }
+
+    // A name read alone can be ambiguous, so one qualified by another,
+    // like `Dates.month`, is shown with it.
+    fn show_qualified_name(&mut self, node: Node, text: &str) {
+        let mut cursor = node.walk();
         if node.named_child_count() == 2
             && node
                 .named_children(&mut cursor)
@@ -359,66 +516,17 @@ impl<'a> Fingerprinter<'a> {
                 *shown = node.byte_range();
             }
         }
-        if let Some(run) = clauses {
-            self.record_clauses(run);
-        }
-        for run in filters {
-            self.record_filters(&run);
-        }
-        // A key holding a value is a row of data, like `unit: "Zeichen"`, so
-        // the key counts as data too. A key holding code stays structure. The
-        // key still names a setting, like `validate_unique: false`, and code
-        // setting other options does something else, so it's compared even
-        // where values aren't.
-        if let Some(key) = key.filter(|_| value_is_data) {
-            literal_bytes += key_bytes;
-            values_only = true;
-            let name = key.utf8_text(self.source).unwrap_or_default();
-            hashers.hash(name);
-        }
-        // A query builder like `select_orders!("WHERE o.id = ?")` picks the
-        // table by its name, so the same clause on another table is another
-        // query.
-        if calls_sql {
-            hashers.hash(&names);
-        }
-        // A match whose arms each pass the call to the variant inside, like
-        // `Disk(x) => x.path()`, is what it delegates to. One arm doing so,
-        // like `fn item -> item.price`, is just a renamable function.
-        arms_delegate_to.sort_unstable();
-        for pair in arms_delegate_to
-            .windows(2)
-            .filter(|pair| pair[0] == pair[1])
-        {
-            hashers.hash(pair[0]);
-        }
-        // A list of names is what it lists, like a union of types. Short lists
-        // like a call's arguments are renamed along with the code around them,
-        // so only lists big enough to be reported on their own count.
-        if names_list && tokens >= MIN_TOKENS {
-            self.leaves(node, &mut |_, name| {
-                hashers.hash(name);
+    }
+
+    // A list of names is what it lists, like a union of types. Short lists
+    // like a call's arguments are renamed along with the code around them,
+    // so only lists big enough to be reported on their own count.
+    fn hash_names_list(&self, interior: &mut Interior) {
+        if interior.names_list && interior.tokens >= MIN_TOKENS {
+            self.leaves(interior.node, &mut |_, name| {
+                interior.hashers.hash(name);
             });
         }
-        let shape = Shape {
-            hash: hashers.hasher.finish(),
-            with_values: hashers.with_values.finish(),
-            tokens,
-            nodes,
-            bytes,
-            literal_bytes,
-            sql: false,
-            passes_sql,
-            values_only,
-            pattern: pattern_matches,
-            delegates,
-            names_list,
-            inert_tokens,
-        };
-        if worth_reporting(MIN_TOKENS, tokens, inert_tokens) {
-            self.record(shape.copy_hash(), nodes, node, node);
-        }
-        shape
     }
 
     /// Records a copy running from `first` to `last`.
