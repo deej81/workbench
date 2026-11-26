@@ -7,6 +7,14 @@ run *args:
 build:
     cargo build --release
 
+# Install workbench from this clone into ~/.cargo/bin
+install:
+    cargo install --path . --locked
+
+# Remove the copy installed by `just install`
+uninstall:
+    cargo uninstall workbench
+
 test: fixtures
     cargo test
 

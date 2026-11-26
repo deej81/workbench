@@ -35,6 +35,20 @@ workbench version        # the version and commit this build came from
 
 ## Installation
 
+### From a clone
+
+If you have this repo checked out, install the binary into `~/.cargo/bin`, which needs to be on your `PATH`:
+
+```sh
+just install   # or: cargo install --path . --locked
+```
+
+`workbench` then works in any git repo. It installs a copy, so run it again after pulling to update; `workbench version` shows the commit the installed copy was built from. `just uninstall` removes it.
+
+A copy built in the Nix dev shell depends on libraries in `/nix/store`, so it only runs on the machine it was built on. With Nix you can instead run `nix profile install .` from the clone, and `nix profile upgrade workbench` after pulling. That rebuilds from scratch, but doesn't depend on the dev shell.
+
+### From GitHub
+
 Workbench is installed as a binary through Nix:
 
 ```sh
