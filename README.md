@@ -29,6 +29,10 @@ Directory-level:
 
 (Add more here over time.)
 
+## plugin architecture
+
+we want to allow plugins per repo to gather metics too. Thse maybe written to target specific concerns a developer may have within their repo. Perhaps they're seeing a service explosion and want to instrument that over time? Or they want to eliminate some legacy code references and want no more to be added.
+
 ### Recording over time
 
 Metrics are stored in a local SQLite database (`.workbench/metrics.db`, gitignored) rather than a committed file, so history can be backfilled and nothing clutters diffs.
