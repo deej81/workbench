@@ -21,7 +21,7 @@ Run inside any git repo:
 
 ```sh
 workbench                # how to use it, plus file length stats
-workbench init           # set up .workbench/, gitignoring its generated files
+workbench init           # set up .workbench/: its config, and gitignoring its generated files
 workbench init --skill   # also install the Claude Code skill
 workbench check          # problems your uncommitted changes introduced (or --base <rev>)
 workbench dupes          # top duplicated code
@@ -98,7 +98,7 @@ Repos will be able to add their own metrics for concerns specific to them. For e
 - **Dead code.** Find code that nothing references.
 - **Code location.** Use commit history to find files that change together but live apart. Code that changes together should live together.
 - **Redundant comments.** Find comments that just restate what the code does. They add noise and drift out of date, and are especially common in AI-generated code. Comments should explain *why* the code is the way it is, never *what* it does.
-- **Code duplication.** `workbench dupes` finds exact and renamed copies by matching tree-sitter syntax trees with names and values ignored. Values are still compared in SQL queries, which are what a database call does, including clauses like `"WHERE a.id = ?"` passed to a query builder, and in blocks that are mostly values, such as tables of data or translations, where entries that only share a shape aren't copies, and in code whose functions only return values, like implementations of a trait that each give a name and a list. "Mostly" is `DUPES_LITERAL_PERCENT` in `src/config.rs`, 50% by default. Test code is skipped, both test files by each language's conventions and tests inside source files such as Rust's `#[cfg(test)]` modules, because tests are often written out in full on purpose. Long lists of names, like TypeScript unions, are compared by their names, since the names are all they hold. A copy is only reported when at least `DUPES_DRIFT_PERCENT` of its tokens, 55% by default, hold logic that could drift apart, so signatures kept in step by a trait or interface, values-only bodies and calls passing parameters straight through don't count. Embeddings can later find near-duplicates that differ in structure. Duplication can be fine, for example when the copies change independently.
+- **Code duplication.** `workbench dupes` finds exact and renamed copies by matching tree-sitter syntax trees with names and values ignored. Values are still compared in SQL queries, which are what a database call does, including clauses like `"WHERE a.id = ?"` passed to a query builder, and in blocks that are mostly values, such as tables of data or translations, where entries that only share a shape aren't copies, and in code whose functions only return values, like implementations of a trait that each give a name and a list. "Mostly" is `DUPES_LITERAL_PERCENT` in `src/config.rs`, 50% by default. Tests and benchmarks are skipped, because they're often written out in full on purpose: files by the usual naming conventions, listed in `.workbench/config.toml`, and tests inside source files such as Rust's `#[cfg(test)]` modules. Long lists of names, like TypeScript unions, are compared by their names, since the names are all they hold. A copy is only reported when at least `DUPES_DRIFT_PERCENT` of its tokens, 55% by default, hold logic that could drift apart, so signatures kept in step by a trait or interface, values-only bodies and calls passing parameters straight through don't count. Embeddings can later find near-duplicates that differ in structure. Duplication can be fine, for example when the copies change independently.
 - **Escape hatches.** Count and list the places code opts out of its language's safety checks, such as `unsafe` in Rust, `any` and `@ts-ignore` in TypeScript, or `String.to_atom` on user input in Elixir. Each language strategy defines its own list. These are sometimes justified, but should be rare and deliberate.
 - **Inconsistent conventions.** Find concerns handled in several different ways across the codebase, such as error handling or naming. Common when code is generated piecemeal.
 
@@ -115,9 +115,9 @@ Some things, like running tests for coverage, vary too much between repos to gue
 
 ### Configuration
 
-Project settings will live in `.workbench/config.toml`, committed so the whole team shares them. Until then, settings are constants in `src/config.rs`. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
+`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every check, for file metrics, and for duplicate detection, which skips tests and benchmarks by default. Patterns are gitignore-style, and a section left out keeps its defaults. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
 
-`.workbench/ignore` lists gitignore-style patterns for files workbench should skip but other tools shouldn't, such as code duplicated on purpose.
+Other settings are still constants in `src/config.rs`, and will move into the config file. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
 
 ## Open questions
 

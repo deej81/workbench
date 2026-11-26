@@ -3,7 +3,7 @@ source: tests/fixtures.rs
 assertion_line: 42
 expression: "run_on_fixture(\"zod\", &[\"dupes\"])"
 ---
-Duplicated code (168 groups, 3787 duplicated lines)
+Duplicated code (125 groups, 2775 duplicated lines)
 
   333 duplicated lines (9 lines × 38 copies)
     packages/zod/src/v4/locales/az.ts:63-71
@@ -105,19 +105,6 @@ Duplicated code (168 groups, 3787 duplicated lines)
     packages/zod/src/v4/core/api.ts:505-516
     packages/zod/src/v4/core/api.ts:522-533
 
-  130 duplicated lines (13 lines × 11 copies)
-    packages/bench/compile-vs-arktype.ts:139-151
-    packages/bench/compile.ts:6-18
-    packages/bench/init.ts:27-39
-    packages/bench/init.ts:48-60
-    packages/bench/init.ts:69-81
-    packages/bench/object-moltar-jitless.ts:14-26
-    packages/bench/object-moltar-jitless.ts:28-40
-    packages/bench/object-moltar-jitless.ts:42-54
-    packages/bench/object-moltar.ts:6-18
-    packages/bench/object-moltar.ts:20-32
-    packages/bench/object-moltar.ts:34-46
-
   88 duplicated lines (11 lines × 9 copies)
     packages/zod/src/v3/types.ts:804-814
     packages/zod/src/v3/types.ts:827-837
@@ -150,11 +137,6 @@ Duplicated code (168 groups, 3787 duplicated lines)
     packages/zod/src/v4/core/api.ts:751-762
     packages/zod/src/v4/core/api.ts:764-775
 
-  60 duplicated lines (30 lines × 3 copies)
-    packages/bench/discriminated-union.ts:19-48
-    packages/bench/discriminated-union.ts:65-94
-    packages/bench/jit-union.ts:18-47
-
   60 duplicated lines (5 lines × 13 copies)
     packages/zod/src/v4/classic/schemas.ts:1271-1275
     packages/zod/src/v4/classic/schemas.ts:1385-1389
@@ -170,10 +152,27 @@ Duplicated code (168 groups, 3787 duplicated lines)
     packages/zod/src/v4/classic/schemas.ts:2744-2751
     packages/zod/src/v4/classic/schemas.ts:2796-2800
 
-  55 duplicated lines (11 lines × 6 copies)
-    packages/bench/compile-helper-scope.ts:94-104
-    packages/bench/compile-includes.ts:30-40
-    packages/bench/compile-overwrite.ts:41-51
-    packages/bench/compile-passthrough.ts:48-58
-    packages/bench/compile-passthrough.ts:136-146
-    packages/bench/compile-passthrough.ts:298-308
+  49 duplicated lines (7 lines × 8 copies)
+    packages/zod/src/v4/classic/schemas.ts:2310-2319
+    packages/zod/src/v4/classic/schemas.ts:2335-2344
+    packages/zod/src/v4/classic/schemas.ts:2360-2369
+    packages/zod/src/v4/classic/schemas.ts:2421-2429
+    packages/zod/src/v4/classic/schemas.ts:2451-2460
+    packages/zod/src/v4/classic/schemas.ts:2480-2486
+    packages/zod/src/v4/classic/schemas.ts:2635-2644
+    packages/zod/src/v4/classic/schemas.ts:2708-2714
+
+  48 duplicated lines (6 lines × 9 copies)
+    packages/zod/src/v4/core/api.ts:703-711
+    packages/zod/src/v4/core/api.ts:729-737
+    packages/zod/src/v4/core/api.ts:780-788
+    packages/zod/src/v4/core/api.ts:793-801
+    packages/zod/src/v4/core/api.ts:806-811
+    packages/zod/src/v4/core/api.ts:834-839
+    packages/zod/src/v4/core/api.ts:844-849
+    packages/zod/src/v4/core/api.ts:854-859
+    packages/zod/src/v4/core/api.ts:875-880
+
+  45 duplicated lines (45 lines × 2 copies)
+    packages/zod/src/v4/classic/in-out.ts:1-45
+    packages/zod/src/v4/mini/in-out.ts:1-45

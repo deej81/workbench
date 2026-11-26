@@ -41,10 +41,6 @@ impl Language for Rust {
         &[("match_arm", "pattern")]
     }
 
-    fn test_dirs(&self) -> &'static [&'static str] {
-        &["tests", "benches"]
-    }
-
     // Unit tests live beside the code, in items marked by an attribute among
     // the ones stacked before them.
     fn is_test_item(&self, node: tree_sitter::Node, source: &[u8]) -> bool {

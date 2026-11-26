@@ -45,15 +45,4 @@ impl Language for JavaScript {
     fn literals(&self) -> &'static [&'static str] {
         LITERALS
     }
-
-    fn test_dirs(&self) -> &'static [&'static str] {
-        TEST_DIRS
-    }
-
-    fn test_names(&self) -> &'static [&'static str] {
-        TEST_NAMES
-    }
 }
-
-pub const TEST_DIRS: &[&str] = &["test", "tests", "__tests__"];
-pub const TEST_NAMES: &[&str] = &[".test.", ".spec."];

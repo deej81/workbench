@@ -21,23 +21,30 @@ fn init_sets_up_the_repo_and_is_safe_to_rerun() {
 
     assert_eq!(
         workbench(&dir, &["init"]),
-        "Created .workbench/.gitignore\n"
+        "Created .workbench/.gitignore\nCreated .workbench/config.toml\n"
     );
+    let config = fs::read_to_string(dir.join(".workbench/config.toml")).unwrap();
+    assert!(config.contains("[dupes]"));
     assert!(!dir.join(".claude").exists());
 
     fs::write(dir.join(".workbench/.gitignore"), "custom\n").unwrap();
+    fs::write(dir.join(".workbench/config.toml"), "# custom\n").unwrap();
     assert_eq!(
         workbench(&dir, &["init", "--skill"]),
-        "Kept .workbench/.gitignore\nCreated .claude/skills/workbench/SKILL.md\n"
+        "Kept .workbench/.gitignore\nKept .workbench/config.toml\nCreated .claude/skills/workbench/SKILL.md\n"
     );
     assert_eq!(
         fs::read_to_string(dir.join(".workbench/.gitignore")).unwrap(),
         "custom\n"
     );
+    assert_eq!(
+        fs::read_to_string(dir.join(".workbench/config.toml")).unwrap(),
+        "# custom\n"
+    );
 
     assert_eq!(
         workbench(&dir, &["init", "--skill"]),
-        "Kept .workbench/.gitignore\nUpdated .claude/skills/workbench/SKILL.md\n"
+        "Kept .workbench/.gitignore\nKept .workbench/config.toml\nUpdated .claude/skills/workbench/SKILL.md\n"
     );
     let skill = fs::read_to_string(dir.join(".claude/skills/workbench/SKILL.md")).unwrap();
     assert!(skill.starts_with("---\nname: workbench\n"));

@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::WalkBuilder;
 
+use crate::config;
+
 // Files nobody writes by hand. They're often huge and drown out the code people do write.
 // Directory patterns use `/**` because history matching checks each file path on its own.
 const IGNORED: &[&str] = &[
@@ -21,16 +23,32 @@ const IGNORED: &[&str] = &[
     "*.svg",
 ];
 
-pub fn ignored(root: &Path) -> Override {
+/// The checks that can skip paths of their own.
+#[derive(Clone, Copy)]
+pub enum Check {
+    Metrics,
+    Dupes,
+}
+
+impl Check {
+    fn section(self) -> &'static str {
+        match self {
+            Check::Metrics => "metrics",
+            Check::Dupes => "dupes",
+        }
+    }
+}
+
+pub fn ignored(root: &Path, check: Check) -> Override {
     let mut overrides = OverrideBuilder::new(root);
-    // A repo's own list, for files only workbench should skip. A `.ignore` file
-    // would hide them from ripgrep too.
-    let repo = fs::read_to_string(root.join(".workbench/ignore")).unwrap_or_default();
-    let repo = repo
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'));
-    for pattern in IGNORED.iter().copied().chain(repo) {
+    // The repo's own lists, in `.workbench/config.toml` rather than a `.ignore`
+    // file, which would hide them from ripgrep too.
+    let repo = config::ignored(root, check.section());
+    for pattern in IGNORED
+        .iter()
+        .copied()
+        .chain(repo.iter().map(String::as_str))
+    {
         overrides
             .add(&format!("!{pattern}"))
             .expect("ignore patterns are valid globs");
@@ -39,9 +57,9 @@ pub fn ignored(root: &Path) -> Override {
 }
 
 /// Paths, relative to `root`, of the working tree files worth analysing.
-pub fn walk(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+pub fn walk(root: &Path, check: Check) -> impl Iterator<Item = PathBuf> + '_ {
     WalkBuilder::new(root)
-        .overrides(ignored(root))
+        .overrides(ignored(root, check))
         .build()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
@@ -49,7 +67,7 @@ pub fn walk(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 }
 
 pub fn file_lengths(root: &Path) -> Vec<(PathBuf, usize)> {
-    walk(root)
+    walk(root, Check::Metrics)
         .filter_map(|path| {
             let lines = line_count(&fs::read(root.join(&path)).ok()?)?;
             Some((path, lines))
@@ -76,21 +94,110 @@ pub fn sort_longest_first(files: &mut [(PathBuf, usize)]) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn skips_patterns_in_the_repos_ignore_file() {
-        let dir = std::env::temp_dir().join(format!("workbench-ignore-{}", std::process::id()));
+    fn repo(name: &str, config: Option<&str>, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("workbench-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join(".workbench")).unwrap();
-        fs::create_dir_all(dir.join("cases")).unwrap();
-        fs::write(dir.join(".workbench/ignore"), "# why\n\ncases/**\n").unwrap();
-        fs::write(dir.join("a.rs"), "").unwrap();
-        fs::write(dir.join("cases/b.rs"), "").unwrap();
+        if let Some(config) = config {
+            fs::write(dir.join(".workbench/config.toml"), config).unwrap();
+        }
+        for file in files {
+            let path = dir.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+        }
+        dir
+    }
 
-        let paths: Vec<PathBuf> = walk(&dir).collect();
-        let ignored_in_history = ignored(&dir).matched("cases/b.rs", false).is_ignore();
+    fn walked(dir: &Path, check: Check) -> Vec<String> {
+        let mut paths: Vec<String> = walk(dir, check)
+            .map(|path| path.display().to_string())
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    #[test]
+    fn skips_paths_for_every_check_or_one() {
+        let config = r#"
+            [ignore]
+            paths = ["vendored/**"]
+            [metrics]
+            ignore = ["generated/**"]
+            [dupes]
+            ignore = ["cases/**"]
+        "#;
+        let files = ["a.rs", "vendored/b.rs", "generated/c.rs", "cases/d.rs"];
+        let dir = repo("scoped", Some(config), &files);
+        let metrics = walked(&dir, Check::Metrics);
+        let dupes = walked(&dir, Check::Dupes);
+        let in_history = ignored(&dir, Check::Dupes)
+            .matched("cases/d.rs", false)
+            .is_ignore();
         fs::remove_dir_all(&dir).unwrap();
 
-        assert_eq!(paths, [PathBuf::from("a.rs")]);
-        assert!(ignored_in_history);
+        assert_eq!(metrics, ["a.rs", "cases/d.rs"]);
+        assert_eq!(dupes, ["a.rs", "generated/c.rs"]);
+        assert!(in_history);
+    }
+
+    #[test]
+    fn sections_left_out_use_the_defaults() {
+        let files = ["src/a.rs", "tests/b.rs"];
+        for config in [None, Some("[ignore]\npaths = []\n")] {
+            let dir = repo("defaults", config, &files);
+            let metrics = walked(&dir, Check::Metrics);
+            let dupes = walked(&dir, Check::Dupes);
+            fs::remove_dir_all(&dir).unwrap();
+
+            assert_eq!(metrics, ["src/a.rs", "tests/b.rs"], "{config:?}");
+            assert_eq!(dupes, ["src/a.rs"], "{config:?}");
+        }
+    }
+
+    #[test]
+    fn a_section_replaces_its_defaults() {
+        let dir = repo("replaced", Some("[dupes]\nignore = []\n"), &["tests/b.rs"]);
+        let dupes = walked(&dir, Check::Dupes);
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(dupes, ["tests/b.rs"]);
+    }
+
+    #[test]
+    fn duplicate_detection_skips_tests_and_benchmarks_by_default() {
+        let dir = repo("tests", None, &[]);
+        let ignored = ignored(&dir, Check::Dupes);
+        fs::remove_dir_all(&dir).unwrap();
+        let skipped = [
+            "tests/a.rs",
+            "crates/core/tests/b.rs",
+            "benches/a.rs",
+            "test/a_test.exs",
+            "test/support/a.ex",
+            "lib/a_test.exs",
+            "src/a.test.ts",
+            "src/b.spec.ts",
+            "src/__tests__/a.ts",
+            "src/tests/b.ts",
+            "src/a.test.js",
+            "test/b.js",
+            "packages/bench/init.ts",
+            "src/v3/benchmarks/datetime.ts",
+            "src/a.bench.ts",
+        ];
+        let kept = [
+            "src/a.rs",
+            "lib/a.ex",
+            "src/a.ts",
+            "src/testing.ts",
+            "src/bench_util.rs",
+        ];
+        for path in skipped {
+            assert!(ignored.matched(path, false).is_ignore(), "{path} is a test");
+        }
+        for path in kept {
+            assert!(!ignored.matched(path, false).is_ignore(), "{path} is code");
+        }
     }
 }

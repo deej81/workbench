@@ -51,7 +51,7 @@ impl Group {
 /// Groups of structurally identical code in the working tree, most duplicated
 /// lines first.
 pub fn find(root: &Path) -> Vec<Group> {
-    group(files::walk(root).filter_map(|path| {
+    group(files::walk(root, files::Check::Dupes).filter_map(|path| {
         let source = fs::read(root.join(&path)).ok()?;
         Some((path, source))
     }))
@@ -122,11 +122,6 @@ fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> HashMap<u64, 
         let Some(lang) = language::for_path(&path) else {
             continue;
         };
-        // Tests are often written out in full on purpose, so copies in them
-        // aren't worth reporting.
-        if lang.is_test_file(&path) {
-            continue;
-        }
         let Some(grammar) = lang.grammar(&path) else {
             continue;
         };
@@ -968,6 +963,7 @@ end
     /// The folders in `dir`, each holding one case's files, by name.
     fn cases(dir: &str) -> Vec<Case> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+        let skipped = files::ignored(&dir, files::Check::Dupes);
         let mut cases: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .map(|entry| {
@@ -979,6 +975,9 @@ end
                         let source = fs::read(&path).unwrap();
                         (path.strip_prefix(&dir).unwrap().to_path_buf(), source)
                     })
+                    // Each folder of cases has no config, so it skips what a
+                    // repo skips by default, like tests.
+                    .filter(|(path, _)| !skipped.matched(path, false).is_ignore())
                     .collect();
                 (
                     case.file_name().unwrap().to_string_lossy().into_owned(),
@@ -1052,58 +1051,6 @@ end
 
     // Tests are often written out in full on purpose, so copies in them aren't
     // worth reporting.
-    #[test]
-    fn test_files_are_skipped() {
-        let cases = [
-            (
-                RUST_ORIGINAL,
-                ["src/a.rs", "src/b.rs"],
-                ["tests/a.rs", "crates/core/tests/b.rs"],
-            ),
-            (
-                RUST_ORIGINAL,
-                ["src/a.rs", "src/b.rs"],
-                ["benches/a.rs", "benches/b.rs"],
-            ),
-            (
-                ELIXIR_ORIGINAL,
-                ["lib/a.ex", "lib/b.ex"],
-                ["test/a_test.exs", "test/b_test.exs"],
-            ),
-            (
-                ELIXIR_ORIGINAL,
-                ["lib/a.ex", "lib/b.ex"],
-                ["test/support/a.ex", "test/b_test.exs"],
-            ),
-            (
-                TS_ORIGINAL,
-                ["src/a.ts", "src/b.ts"],
-                ["src/a.test.ts", "src/b.spec.ts"],
-            ),
-            (
-                TS_ORIGINAL,
-                ["src/a.ts", "src/b.ts"],
-                ["src/__tests__/a.ts", "src/tests/b.ts"],
-            ),
-            (
-                JS_ORIGINAL,
-                ["src/a.js", "src/b.js"],
-                ["src/a.test.js", "test/b.js"],
-            ),
-        ];
-        for (source, code, tests) in cases {
-            assert_eq!(
-                find_in(&[(code[0], source), (code[1], source)]).len(),
-                1,
-                "{code:?} are code"
-            );
-            assert!(
-                find_in(&[(tests[0], source), (tests[1], source)]).is_empty(),
-                "{tests:?} are tests"
-            );
-        }
-    }
-
     #[test]
     fn rust_test_items_are_skipped() {
         for marked in [

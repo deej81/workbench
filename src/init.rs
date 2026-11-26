@@ -2,6 +2,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use crate::config;
+
 const GITIGNORE: &str = "\
 # Generated output. Config files in this directory are meant to be committed.
 report.html
@@ -25,6 +27,14 @@ pub fn run(root: &Path, with_skill: bool) -> io::Result<Vec<String>> {
     } else {
         fs::write(&gitignore, GITIGNORE)?;
         done.push("Created .workbench/.gitignore".to_string());
+    }
+
+    let config = dir.join("config.toml");
+    if config.exists() {
+        done.push("Kept .workbench/config.toml".to_string());
+    } else {
+        fs::write(&config, config::DEFAULT_FILE)?;
+        done.push("Created .workbench/config.toml".to_string());
     }
 
     if with_skill {

@@ -1,4 +1,10 @@
-// Settings that will move to `.workbench/config.toml` once workbench reads one.
+// Settings that will move to `.workbench/config.toml`, which so far only lists
+// paths to skip.
+
+use std::fs;
+use std::path::Path;
+
+use toml::{Table, Value};
 
 /// When literal values make up at least this percentage of a block of code's
 /// text, duplicate detection compares the values too instead of ignoring them.
@@ -13,3 +19,29 @@ pub const DUPES_LITERAL_PERCENT: usize = 50;
 /// Forwarding impls and trait impls that only declare things fall well under
 /// this, and copied logic well over it. 0 turns it off.
 pub const DUPES_DRIFT_PERCENT: usize = 55;
+
+/// The config file `workbench init` writes, which also holds the defaults for
+/// sections a repo's own file leaves out.
+pub const DEFAULT_FILE: &str = include_str!("default_config.toml");
+
+/// Gitignore-style patterns for the paths a check skips: those every check
+/// skips, then those listed in its own `section`.
+pub fn ignored(root: &Path, section: &str) -> Vec<String> {
+    let repo = fs::read_to_string(root.join(".workbench/config.toml")).unwrap_or_default();
+    let repo: Table = repo.parse().expect(".workbench/config.toml is valid TOML");
+    let defaults: Table = DEFAULT_FILE
+        .parse()
+        .expect("the default config is valid TOML");
+    let patterns = |section: &str, key: &str| {
+        repo.get(section)
+            .or_else(|| defaults.get(section))
+            .and_then(|section| section.get(key))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    [patterns("ignore", "paths"), patterns(section, "ignore")].concat()
+}

@@ -1,0 +1,32 @@
+# Workbench settings for this repo, committed so everyone shares them.
+#
+# Paths are gitignore-style patterns. A section left out of this file keeps
+# its defaults, which are the ones shown here when workbench created it.
+
+# Skipped by every check, for code nobody wrote by hand here, like generated or
+# vendored code. Lockfiles and minified files are always skipped.
+[ignore]
+paths = []
+
+# File metrics, like size and churn.
+[metrics]
+ignore = []
+
+# Duplicate detection. Tests and benchmarks are often written out in full on
+# purpose, so each can be read and run on its own, and copies in them aren't
+# worth reporting. Remove a pattern to have that code checked too.
+[dupes]
+ignore = [
+  # Tests
+  "**/tests/**",
+  "**/test/**",
+  "**/__tests__/**",
+  "*.test.*",
+  "*.spec.*",
+  "*_test.exs",
+  # Benchmarks
+  "**/benches/**",
+  "**/bench/**",
+  "**/benchmarks/**",
+  "*.bench.*",
+]
