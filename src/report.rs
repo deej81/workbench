@@ -176,7 +176,7 @@ path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round
         if !section.top.is_empty() {
             let _ = writeln!(
                 html,
-                "<h3>Hotspots (lines × changes in the last {CHANGE_WINDOW_DAYS} days)</h3>\n<table>"
+                "<h3>Hotspots (lines × changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite)</h3>\n<table>"
             );
             html.push_str("<tr><th>File</th><th class=\"num\">Lines</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
             for hotspot in &section.top {

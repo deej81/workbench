@@ -7,6 +7,11 @@ use ignore::overrides::Override;
 
 use crate::files;
 
+// A commit that removes or rewrites at least this share of a file's lines replaces
+// most of the code its earlier changes touched, so the change count starts again.
+// Set below a half so that splitting a file roughly in two counts as a rewrite.
+const REWRITE_PERCENT: usize = 40;
+
 pub struct Commit {
     pub id: String,
     pub time: i64,
@@ -49,6 +54,7 @@ pub struct History {
     responses: BufReader<ChildStdout>,
     lines_by_blob: HashMap<String, Option<usize>>,
     changes_since: i64,
+    previous_commit: Option<String>,
     previous_blobs: HashMap<PathBuf, String>,
     changes: HashMap<PathBuf, usize>,
 }
@@ -73,12 +79,14 @@ impl History {
             responses,
             lines_by_blob: HashMap::new(),
             changes_since,
+            previous_commit: None,
             previous_blobs: HashMap::new(),
             changes: HashMap::new(),
         })
     }
 
-    /// The number of commits read so far that added or modified each file.
+    /// The number of commits read so far that added or modified each file, counted
+    /// from the file's most recent rewrite.
     pub fn changes(&self) -> &HashMap<PathBuf, usize> {
         &self.changes
     }
@@ -86,6 +94,11 @@ impl History {
     pub fn file_lengths(&mut self, commit: &Commit) -> io::Result<Vec<(PathBuf, usize)>> {
         let tree = git(&self.root, &["ls-tree", "-r", "-z", &commit.id])?;
         let in_window = commit.time >= self.changes_since;
+        // Diffs are only needed to spot rewrites, which only matter inside the window.
+        let removed = match (&self.previous_commit, in_window) {
+            (Some(previous), true) => removed_lines(&self.root, previous, &commit.id)?,
+            _ => HashMap::new(),
+        };
         let mut blobs = HashMap::new();
         let mut lengths = Vec::new();
         for entry in tree.split_terminator('\0') {
@@ -107,14 +120,23 @@ impl History {
                 continue;
             }
             if let Some(lines) = self.line_count(blob)? {
-                if in_window && self.previous_blobs.get(&path).is_none_or(|b| b != blob) {
-                    *self.changes.entry(path.clone()).or_default() += 1;
+                let previous_blob = self.previous_blobs.get(&path);
+                if in_window && previous_blob.is_none_or(|b| b != blob) {
+                    let previous_lines = previous_blob
+                        .and_then(|b| self.lines_by_blob.get(b).copied().flatten())
+                        .unwrap_or(0);
+                    let rewritten = previous_lines > 0
+                        && removed.get(&path).copied().unwrap_or(0) * 100
+                            >= previous_lines * REWRITE_PERCENT;
+                    let count = self.changes.entry(path.clone()).or_default();
+                    *count = if rewritten { 1 } else { *count + 1 };
                 }
                 blobs.insert(path.clone(), blob.to_string());
                 lengths.push((path, lines));
             }
         }
         self.previous_blobs = blobs;
+        self.previous_commit = Some(commit.id.clone());
         Ok(lengths)
     }
 
@@ -146,6 +168,21 @@ impl Drop for History {
         let _ = self.cat_file.kill();
         let _ = self.cat_file.wait();
     }
+}
+
+/// Lines removed from each file between two commits. A modified line counts as
+/// removed, so rewrites show up even when a file keeps its length.
+fn removed_lines(root: &Path, from: &str, to: &str) -> io::Result<HashMap<PathBuf, usize>> {
+    let diff = git(root, &["diff-tree", "-r", "-z", "--numstat", from, to])?;
+    Ok(diff
+        .split_terminator('\0')
+        .filter_map(|entry| {
+            let mut fields = entry.splitn(3, '\t');
+            let _added = fields.next()?;
+            let removed = fields.next()?.parse().ok()?;
+            Some((PathBuf::from(fields.next()?), removed))
+        })
+        .collect())
 }
 
 fn is_hidden(path: &Path) -> bool {
@@ -211,11 +248,11 @@ mod tests {
         run(&dir, &["add", "."]);
         commit_at(&dir, 1000);
 
-        fs::write(dir.join("a.rs"), "2\n").unwrap();
+        fs::write(dir.join("a.rs"), "1\n2\n").unwrap();
         run(&dir, &["add", "."]);
         commit_at(&dir, 2000);
 
-        fs::write(dir.join("a.rs"), "3\n").unwrap();
+        fs::write(dir.join("a.rs"), "1\n2\n3\n").unwrap();
         fs::write(dir.join("c.rs"), "1\n").unwrap();
         run(&dir, &["add", "."]);
         commit_at(&dir, 3000);
@@ -231,6 +268,49 @@ mod tests {
         // b.rs only changed when it was added, before the window.
         let expected = HashMap::from([(PathBuf::from("a.rs"), 2), (PathBuf::from("c.rs"), 1)]);
         assert_eq!(history.changes(), &expected);
+    }
+
+    #[test]
+    fn restarts_changes_after_a_rewrite() {
+        let dir = std::env::temp_dir().join(format!("workbench-rewrite-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        run(&dir, &["init", "--quiet"]);
+
+        let numbered =
+            |from: usize, to: usize| -> String { (from..to).map(|n| format!("{n}\n")).collect() };
+        fs::write(dir.join("a.rs"), numbered(0, 10)).unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 1000);
+
+        fs::write(dir.join("a.rs"), numbered(0, 9) + "changed\n").unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 2000);
+
+        // Four of ten lines replaced is a rewrite.
+        fs::write(dir.join("a.rs"), numbered(0, 6) + &numbered(100, 104)).unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 3000);
+
+        fs::write(
+            dir.join("a.rs"),
+            numbered(0, 6) + &numbered(100, 103) + "end\n",
+        )
+        .unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 4000);
+
+        let mut history = History::open(&dir, 0).unwrap();
+        for commit in commits(&dir).unwrap() {
+            history.file_lengths(&commit).unwrap();
+        }
+        fs::remove_dir_all(&dir).unwrap();
+
+        // The rewrite and the small change after it.
+        assert_eq!(
+            history.changes(),
+            &HashMap::from([(PathBuf::from("a.rs"), 2)])
+        );
     }
 
     #[test]
