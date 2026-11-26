@@ -121,6 +121,27 @@ fn worth_reporting(min_tokens: usize, tokens: usize, inert_tokens: usize) -> boo
     tokens >= min_tokens && (tokens - inert_tokens) * 100 >= tokens * config::DUPES_DRIFT_PERCENT
 }
 
+/// The hashers for `Shape`'s `hash` and `with_values`, which see the same
+/// structure, so copies are found the same way whether values count or not.
+struct Hashers {
+    hasher: DefaultHasher,
+    with_values: DefaultHasher,
+}
+
+impl Hashers {
+    fn new() -> Self {
+        Hashers {
+            hasher: DefaultHasher::new(),
+            with_values: DefaultHasher::new(),
+        }
+    }
+
+    fn hash(&mut self, value: impl Hash) {
+        value.hash(&mut self.hasher);
+        value.hash(&mut self.with_values);
+    }
+}
+
 /// Clauses in a row of one function, compared as a whole because each is
 /// often too small to report alone.
 struct Clauses<'t> {
@@ -137,12 +158,12 @@ struct Clauses<'t> {
 impl<'a> Fingerprinter<'a> {
     fn visit(&mut self, node: Node) -> Shape {
         let kind = node.kind();
-        let mut hasher = DefaultHasher::new();
-        kind.hash(&mut hasher);
+        let mut hashers = Hashers::new();
+        hashers.hash(kind);
         let text = node.utf8_text(self.source).unwrap_or_default();
-        let leaf = |hasher: DefaultHasher, with_values: DefaultHasher, literal_bytes| Shape {
-            hash: hasher.finish(),
-            with_values: with_values.finish(),
+        let leaf = |hashers: Hashers, literal_bytes| Shape {
+            hash: hashers.hasher.finish(),
+            with_values: hashers.with_values.finish(),
             tokens: 1,
             nodes: 1,
             bytes: text.len(),
@@ -163,32 +184,30 @@ impl<'a> Fingerprinter<'a> {
         }
         if is_name {
             if self.lang.keywords().contains(&text) {
-                text.hash(&mut hasher);
+                hashers.hash(text);
             }
-            let mut shape = leaf(hasher.clone(), hasher, 0);
+            let mut shape = leaf(hashers, 0);
             shape.names_list = true;
             return shape;
         }
         if self.lang.literals().contains(&kind) {
-            let mut with_values = hasher.clone();
             text.split_whitespace()
-                .for_each(|word| word.hash(&mut with_values));
+                .for_each(|word| word.hash(&mut hashers.with_values));
             // A query is what a database call does, so two calls running
             // different queries aren't copies.
             let sql = is_sql(text);
             if sql {
-                hasher = with_values.clone();
+                hashers.hasher = hashers.with_values.clone();
             }
-            let mut shape = leaf(hasher, with_values, text.len());
+            let mut shape = leaf(hashers, text.len());
             shape.sql = sql;
             shape.values_only = true;
             return shape;
         }
         if node.child_count() == 0 {
-            return leaf(hasher.clone(), hasher, 0);
+            return leaf(hashers, 0);
         }
 
-        let mut with_values = hasher.clone();
         let mut tokens = 0;
         let mut nodes = 1;
         let mut bytes = 0;
@@ -252,11 +271,10 @@ impl<'a> Fingerprinter<'a> {
             // Like a match's patterns, what clauses dispatch on tells the
             // module around them apart too.
             if let Some(values) = self.add_clause(&mut clauses, child, &shape) {
-                values.hash(&mut hasher);
-                values.hash(&mut with_values);
+                hashers.hash(values);
             }
-            shape.hash.hash(&mut hasher);
-            shape.with_values.hash(&mut with_values);
+            shape.hash.hash(&mut hashers.hasher);
+            shape.with_values.hash(&mut hashers.with_values);
             tokens += shape.tokens;
             nodes += shape.nodes;
             bytes += shape.bytes;
@@ -282,8 +300,7 @@ impl<'a> Fingerprinter<'a> {
             // compares its arms' patterns rather than each arm, so arms with
             // the same body in one match are still copies of each other.
             if let Some(words) = shape.pattern {
-                words.hash(&mut hasher);
-                words.hash(&mut with_values);
+                hashers.hash(words);
             }
             arms_delegate_to.extend(shape.delegates);
             if pattern.is_some_and(|pattern| pattern.id() == child.id()) {
@@ -357,15 +374,13 @@ impl<'a> Fingerprinter<'a> {
             literal_bytes += key_bytes;
             values_only = true;
             let name = key.utf8_text(self.source).unwrap_or_default();
-            name.hash(&mut hasher);
-            name.hash(&mut with_values);
+            hashers.hash(name);
         }
         // A query builder like `select_orders!("WHERE o.id = ?")` picks the
         // table by its name, so the same clause on another table is another
         // query.
         if calls_sql {
-            names.hash(&mut hasher);
-            names.hash(&mut with_values);
+            hashers.hash(&names);
         }
         // A match whose arms each pass the call to the variant inside, like
         // `Disk(x) => x.path()`, is what it delegates to. One arm doing so,
@@ -375,21 +390,19 @@ impl<'a> Fingerprinter<'a> {
             .windows(2)
             .filter(|pair| pair[0] == pair[1])
         {
-            pair[0].hash(&mut hasher);
-            pair[0].hash(&mut with_values);
+            hashers.hash(pair[0]);
         }
         // A list of names is what it lists, like a union of types. Short lists
         // like a call's arguments are renamed along with the code around them,
         // so only lists big enough to be reported on their own count.
         if names_list && tokens >= MIN_TOKENS {
             self.leaves(node, &mut |_, name| {
-                name.hash(&mut hasher);
-                name.hash(&mut with_values);
+                hashers.hash(name);
             });
         }
         let shape = Shape {
-            hash: hasher.finish(),
-            with_values: with_values.finish(),
+            hash: hashers.hasher.finish(),
+            with_values: hashers.with_values.finish(),
             tokens,
             nodes,
             bytes,
