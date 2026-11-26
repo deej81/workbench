@@ -2,6 +2,29 @@
 
 Workbench is a Rust CLI that runs in a git repo and generates code quality metrics and refactoring insights for your codebase.
 
+## Status
+
+Early. Most of this README is the design; what works today:
+
+- File length stats (median, mean, max), overall and per language
+- Hotspots: lines × changes in the last 90 days, restarting the count after a file is rewritten
+- Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir
+- An HTML report charting these over the repo's git history, with a section per language
+
+Languages detected: Rust, TypeScript, JavaScript, Elixir, CSS, Shell and Markdown. Nothing is stored yet; each run reads git history from scratch.
+
+## Usage
+
+Run inside any git repo:
+
+```sh
+workbench          # file length stats for the working tree
+workbench dupes    # top duplicated code
+workbench report   # writes .workbench/report.html (or --out <path>)
+```
+
+Add `.workbench/report.html` to the project's `.gitignore`.
+
 ## Quality metrics
 
 Each metric is summarised across the repo with median, mean and max.
@@ -91,7 +114,22 @@ Some metrics work out of the box, such as anything read straight from the source
 
 ## Installation
 
-Workbench is installed as a binary through Nix. The agent skill is installed alongside it.
+Workbench is installed as a binary through Nix:
+
+```sh
+nix run github:deej81/workbench -- report   # try it without installing
+nix profile install github:deej81/workbench
+```
+
+Or add it to a project's flake so everyone working on it has it:
+
+```nix
+inputs.workbench.url = "github:deej81/workbench";
+# then in the dev shell:
+packages = [ inputs.workbench.packages.${system}.default ];
+```
+
+The agent skill will be installed alongside it once it exists.
 
 ## Configuration
 
