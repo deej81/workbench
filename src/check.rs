@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::config::Measure;
 use crate::dupes::{self, Location};
 use crate::files;
-use crate::health::{Engine, FunctionValue, Health, Values};
+use crate::health::{by_name, Engine, Health, Values};
 use crate::history::{self, Blobs};
 use crate::language;
 
@@ -238,21 +238,6 @@ fn compared(
                 .collect()
         }
     }
-}
-
-/// Functions by name and which of the functions with that name it is, so
-/// clauses sharing a name, or closures without one, still pair up in order.
-fn by_name(functions: &[FunctionValue]) -> HashMap<(Option<&str>, usize), &FunctionValue> {
-    let mut seen: HashMap<Option<&str>, usize> = HashMap::new();
-    functions
-        .iter()
-        .map(|function| {
-            let name = function.name.as_deref();
-            let nth = seen.entry(name).or_default();
-            *nth += 1;
-            ((name, *nth), function)
-        })
-        .collect()
 }
 
 /// `base` as a commit id, or an error saying it isn't one.

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -249,6 +249,21 @@ pub fn cost(measure: &Measure, value: usize) -> f64 {
     }
     let span = (measure.fail - measure.warn).max(1);
     COST_AT_FAIL * (value - measure.warn) as f64 / span as f64
+}
+
+/// Functions by name and which of the functions with that name it is, so
+/// clauses sharing a name, or closures without one, still pair up in order.
+pub fn by_name(functions: &[FunctionValue]) -> HashMap<(Option<&str>, usize), &FunctionValue> {
+    let mut seen: HashMap<Option<&str>, usize> = HashMap::new();
+    functions
+        .iter()
+        .map(|function| {
+            let name = function.name.as_deref();
+            let nth = seen.entry(name).or_default();
+            *nth += 1;
+            ((name, *nth), function)
+        })
+        .collect()
 }
 
 #[cfg(test)]
