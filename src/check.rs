@@ -11,6 +11,7 @@ use crate::health::{Engine, FunctionValue, Health, Values};
 use crate::history::{self, Blobs};
 use crate::language;
 
+
 /// A group of duplicated code that the changes added to.
 pub struct Dupe {
     /// Copies on changed lines.
@@ -104,6 +105,7 @@ pub fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
     let at_base: HashMap<PathBuf, String> = history::tree_files(root, &ignored, &base)?
         .into_iter()
         .collect();
+    let renamed = renamed(root, &base)?;
     let engine = Engine::open(root)?;
     let mut blobs = Blobs::open(root)?;
     let mut paths: Vec<&PathBuf> = changed.keys().collect();
@@ -113,7 +115,8 @@ pub fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
         if history::is_hidden(path) || ignored.matched(path, false).is_ignore() {
             continue;
         }
-        let before = match at_base.get(path) {
+        let was_at = renamed.get(path).unwrap_or(path);
+        let before = match at_base.get(was_at) {
             Some(blob) => Some(blobs.read(blob)?),
             None => None,
         };
@@ -264,6 +267,27 @@ fn commit(root: &Path, base: &str) -> io::Result<String> {
     Ok(id.trim().to_string())
 }
 
+/// The path each file renamed since `base` had there, by its path now, so a
+/// moved file is compared with what it was rather than taken for new.
+fn renamed(root: &Path, base: &str) -> io::Result<HashMap<PathBuf, PathBuf>> {
+    let diff = history::git(root, &["diff", "-M", "--name-status", "-z", base, "--"])?;
+    let mut fields = diff.split_terminator('\0');
+    let mut renamed = HashMap::new();
+    while let Some(status) = fields.next() {
+        // Renames and copies list two paths, every other change one.
+        if status.starts_with('R') || status.starts_with('C') {
+            let (Some(from), Some(to)) = (fields.next(), fields.next()) else {
+                break;
+            };
+            if status.starts_with('R') {
+                renamed.insert(PathBuf::from(to), PathBuf::from(from));
+            }
+        } else {
+            fields.next();
+        }
+    }
+    Ok(renamed)
+}
 /// Lines in the working tree that differ from `base`, by file. Every line of an
 /// untracked file counts.
 fn changed_lines(
@@ -279,6 +303,7 @@ fn changed_lines(
             "core.quotePath=false",
             "diff",
             "-U0",
+            "-M",
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
@@ -309,12 +334,18 @@ fn changed_lines(
         }
     }
 
-    let untracked = history::git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    for path in untracked.split_terminator('\0') {
-        let whole_file = 1..=usize::MAX;
-        changed.insert(PathBuf::from(path), vec![whole_file]);
-    }
+    changed.extend(untracked(root)?);
     Ok(changed)
+}
+
+/// Untracked files, each changed throughout.
+fn untracked(root: &Path) -> io::Result<Vec<(PathBuf, Vec<RangeInclusive<usize>>)>> {
+    let untracked = history::git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let whole_file = 1..=usize::MAX;
+    Ok(untracked
+        .split_terminator('\0')
+        .map(|path| (PathBuf::from(path), vec![whole_file.clone()]))
+        .collect())
 }
 
 /// The new-side lines of a hunk header such as `-10,2 +12,3 @@`.

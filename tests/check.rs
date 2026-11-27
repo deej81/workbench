@@ -408,3 +408,21 @@ fn runs_without_a_home_when_there_are_no_plugins() {
         assert!(output.status.success(), "{args:?}: {stderr}");
     }
 }
+
+#[test]
+fn a_moved_file_is_compared_with_where_it_was() {
+    let dir = health_repo("check-health-moved", &[("a.rs", function("g", 8))]);
+    git(&dir, &["mv", "a.rs", "b.rs"]);
+    let edited = function("g", 8).replacen("    a();", "    b();", 1);
+    fs::write(dir.join("b.rs"), edited).unwrap();
+    let (code, out) = check(&dir, &[]);
+    assert_eq!((code, out.as_str()), CLEAN);
+
+    fs::write(dir.join("b.rs"), function("g", 9)).unwrap();
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("  b.rs:1-9  g\n  9 lines (warn 3), was 8\n"),
+        "{out}"
+    );
+}
