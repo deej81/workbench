@@ -221,23 +221,37 @@ fail = 5
     }
     commit_all(&dir);
 
+    // Trust is recorded under the state directory, kept apart from the user's.
     let run = |args: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
             .args(args)
             .current_dir(&dir)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("XDG_STATE_HOME", dir.join(".state"))
             .output()
             .unwrap();
         assert!(output.status.success(), "{args:?}");
-        String::from_utf8(output.stdout).unwrap()
+        (
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
     };
-    let report = run(&["report", "--text"]);
+    let (report, notice) = run(&["report", "--text"]);
+    assert!(!report.contains("plugin error"), "{report}");
+    assert!(
+        notice.contains("aren't trusted here:\n  locators: scripts/count ServiceLocator\n"),
+        "{notice}"
+    );
+
+    run(&["trust"]);
+    let (report, notice) = run(&["report", "--text"]);
+    assert_eq!(notice, "");
     assert!(
         report.contains("\n## 4 plugin errors\n- measure locators on a.rs: "),
         "{report}"
     );
     assert!(report.ends_with("+1 more\n"), "{report}");
-    let file = run(&["file", "b.rs"]);
+    let (file, _) = run(&["file", "b.rs"]);
     assert!(
         file.contains("\n## 1 plugin error\n- measure locators on b.rs: "),
         "{file}"

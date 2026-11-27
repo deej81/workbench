@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io;
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -7,6 +8,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use crate::config::{self, Command, Measure};
 use crate::files::{self, Function};
+use crate::plugins::{self, Runner};
 
 /// The most a file's score loses for each value at `fail`, from 10.
 const COST_AT_FAIL: f64 = 2.0;
@@ -16,7 +18,7 @@ const WORST_SCORE: f64 = 1.0;
 /// A repo's `[[measure]]` entries, ready to apply to file versions.
 pub struct Engine {
     measures: Vec<Applied>,
-    runner: plugins::Runner,
+    runner: Runner,
 }
 
 struct Applied {
@@ -64,8 +66,23 @@ pub struct FunctionValue {
 }
 
 impl Engine {
+    /// Says which plugin measures it skips as untrusted, so skipping is never
+    /// silent.
     pub fn open(root: &Path) -> io::Result<Self> {
-        let measures = config::measures(root)?
+        let measures = config::measures(root)?;
+        let untrusted = plugins::Trust::load()?.untrusted(root, &measures)?;
+        if !untrusted.is_empty() {
+            eprint!("{}", plugins::untrusted_notice(&untrusted));
+        }
+        Engine::with_runner(root, measures, Runner::new(root)?)
+    }
+
+    fn with_runner(
+        root: &Path,
+        measures: BTreeMap<String, Measure>,
+        runner: Runner,
+    ) -> io::Result<Self> {
+        let measures = measures
             .into_iter()
             .map(|(name, measure)| {
                 let paths = paths(root, &name, &measure.paths)?;
@@ -76,10 +93,7 @@ impl Engine {
                 })
             })
             .collect::<io::Result<_>>()?;
-        Ok(Engine {
-            measures,
-            runner: plugins::Runner::new(root)?,
-        })
+        Ok(Engine { measures, runner })
     }
 
     pub fn measure(&self, name: &str) -> Option<&Measure> {
@@ -223,34 +237,6 @@ fn cost(measure: &Measure, value: usize) -> f64 {
     COST_AT_FAIL * (value - measure.warn) as f64 / span as f64
 }
 
-// Stands in for the plugin runner until it lands, with the same interface.
-mod plugins {
-    use std::io;
-    use std::path::Path;
-
-    pub struct Runner;
-
-    impl Runner {
-        pub fn new(_root: &Path) -> io::Result<Self> {
-            Ok(Runner)
-        }
-
-        /// `None` where the measure was skipped, as the user doesn't trust it.
-        pub fn run(
-            &self,
-            name: &str,
-            _command: &str,
-            _path: &Path,
-            _bytes: &[u8],
-        ) -> io::Result<Option<usize>> {
-            Err(io::Error::other(format!(
-                "measure {name} on {}: measures run as commands aren't supported yet",
-                _path.display()
-            )))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -383,12 +369,12 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_measure_leaves_the_version_unscored() {
+    fn a_failed_plugin_leaves_the_version_unscored_and_an_untrusted_one_is_skipped() {
         let config = r#"
             [[measure]]
             name = "locators"
             about = "a"
-            command = "scripts/count ServiceLocator"
+            command = "echo many"
             warn = 0
             fail = 5
 
@@ -399,17 +385,40 @@ mod tests {
             warn = 0
             fail = 1
         "#;
-        let engine = engine("health-script", Some(config));
-        let health = evaluate(&engine, "a.cs", "ServiceLocator\n");
-        assert_eq!(health.score, None);
-        assert_eq!(
-            health.readings,
-            [Reading {
-                measure: "file_lines".into(),
-                values: Values::File(1),
-            }]
+        let dir =
+            std::env::temp_dir().join(format!("workbench-health-plugin-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".workbench")).unwrap();
+        fs::write(dir.join(".workbench/config.toml"), config).unwrap();
+        let measures = config::measures(&dir).unwrap();
+        let engine = |trusted: bool| {
+            let mut trust = plugins::Trust::load_from(dir.join(".state/trusted")).unwrap();
+            if trusted {
+                trust.trust(&dir, &measures).unwrap();
+            }
+            let runner = Runner::open(&dir, trust).unwrap();
+            Engine::with_runner(&dir, measures.clone(), runner).unwrap()
+        };
+        let untrusted = evaluate(&engine(false), "a.cs", "ServiceLocator\n");
+        let failed = evaluate(&engine(true), "a.cs", "ServiceLocator\n");
+        fs::remove_dir_all(&dir).unwrap();
+
+        let file_lines = [Reading {
+            measure: "file_lines".into(),
+            values: Values::File(1),
+        }];
+        assert_eq!(untrusted.score, Some(8.0));
+        assert_eq!(untrusted.readings, file_lines);
+        assert!(untrusted.errors.is_empty());
+        assert_eq!(failed.score, None);
+        assert_eq!(failed.readings, file_lines);
+        assert_eq!(failed.errors.len(), 1);
+        assert!(
+            failed.errors[0]
+                .message
+                .starts_with("measure locators on a.cs:"),
+            "{}",
+            failed.errors[0].message
         );
-        assert_eq!(health.errors.len(), 1);
-        assert_eq!(&*health.errors[0].measure, "locators");
     }
 }

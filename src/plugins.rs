@@ -45,7 +45,7 @@ impl Runner {
         Runner::open(root, Trust::load()?)
     }
 
-    fn open(root: &Path, trust: Trust) -> io::Result<Runner> {
+    pub(crate) fn open(root: &Path, trust: Trust) -> io::Result<Runner> {
         static RUNNERS: AtomicUsize = AtomicUsize::new(0);
         let dir = loop {
             let n = RUNNERS.fetch_add(1, Ordering::Relaxed);
@@ -294,7 +294,7 @@ impl Trust {
         Trust::load_from(state.join("workbench/trusted"))
     }
 
-    fn load_from(file: PathBuf) -> io::Result<Trust> {
+    pub(crate) fn load_from(file: PathBuf) -> io::Result<Trust> {
         let text = match fs::read_to_string(&file) {
             Ok(text) => text,
             Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
