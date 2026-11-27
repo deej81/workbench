@@ -387,3 +387,24 @@ fail = 5
         "{stderr}"
     );
 }
+
+// Minimal CI containers can have neither, and trust only matters for plugins.
+#[test]
+fn runs_without_a_home_when_there_are_no_plugins() {
+    let dir = repo("no-home");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    commit_all(&dir);
+
+    for args in [&["report", "--text"][..], &["check"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+            .args(args)
+            .current_dir(&dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env_remove("HOME")
+            .env_remove("XDG_STATE_HOME")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(output.status.success(), "{args:?}: {stderr}");
+    }
+}

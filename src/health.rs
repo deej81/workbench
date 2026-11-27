@@ -18,7 +18,9 @@ const WORST_SCORE: f64 = 1.0;
 /// A repo's `[[measure]]` entries, ready to apply to file versions.
 pub struct Engine {
     measures: Vec<Applied>,
-    runner: Runner,
+    /// `None` without plugin measures, so a repo using only built-ins needs
+    /// nowhere to record trust, like a CI container without a home.
+    runner: Option<Runner>,
 }
 
 struct Applied {
@@ -70,17 +72,23 @@ impl Engine {
     /// silent.
     pub fn open(root: &Path) -> io::Result<Self> {
         let measures = config::measures(root)?;
+        let has_plugins = measures
+            .values()
+            .any(|measure| matches!(measure.command, Command::Script(_)));
+        if !has_plugins {
+            return Engine::with_runner(root, measures, None);
+        }
         let untrusted = plugins::Trust::load()?.untrusted(root, &measures)?;
         if !untrusted.is_empty() {
             eprint!("{}", plugins::untrusted_notice(&untrusted));
         }
-        Engine::with_runner(root, measures, Runner::new(root)?)
+        Engine::with_runner(root, measures, Some(Runner::new(root)?))
     }
 
     fn with_runner(
         root: &Path,
         measures: BTreeMap<String, Measure>,
-        runner: Runner,
+        runner: Option<Runner>,
     ) -> io::Result<Self> {
         let measures = measures
             .into_iter()
@@ -128,6 +136,8 @@ impl Engine {
                 // version doesn't stop every other file being measured.
                 Command::Script(command) => self
                     .runner
+                    .as_ref()
+                    .expect("an engine with plugin measures has a runner")
                     .run(&applied.name, command, path, bytes)
                     .unwrap_or_else(|err| {
                         errors.push(PluginError {
@@ -400,7 +410,7 @@ mod tests {
             trust.trust(&dir, &measures).unwrap();
         }
         let runner = Runner::open(&dir, trust).unwrap();
-        Engine::with_runner(&dir, measures, runner).unwrap()
+        Engine::with_runner(&dir, measures, Some(runner)).unwrap()
     }
 
     fn file_lines() -> [Reading; 1] {
