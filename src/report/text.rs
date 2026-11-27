@@ -53,7 +53,7 @@ pub fn report(report: &Report) -> String {
     }
 
     text.push_str("\n## Findings\n");
-    let hotspots: Vec<_> = report.code_hotspots().collect();
+    let hotspots: Vec<_> = report.listed_hotspots().collect();
     if !hotspots.is_empty() {
         let _ = writeln!(
             text,

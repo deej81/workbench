@@ -116,7 +116,7 @@ fn render(report: &Report, links: &Links) -> String {
         );
     }
 
-    let hotspots: Vec<&Hotspot> = report.code_hotspots().collect();
+    let hotspots: Vec<&Hotspot> = report.listed_hotspots().collect();
     let layout_findings: usize = report
         .layout
         .iter()
@@ -519,7 +519,7 @@ fn trends_panel(report: &Report, links: &Links) -> String {
         if trends.is_empty() {
             let _ = writeln!(
                 html,
-                "<p class=\"meta\">No code file's score {none} by {MIN_SCORE_CHANGE} or more.</p>"
+                "<p class=\"meta\">No file's score {none} by {MIN_SCORE_CHANGE} or more.</p>"
             );
             continue;
         }

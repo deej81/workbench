@@ -91,10 +91,10 @@ pub struct Report {
     /// Every file at HEAD changed in the window at least `min_changes` times,
     /// that has lost points, highest score first.
     pub hotspots: Vec<Hotspot>,
-    /// Code files whose score fell by at least `MIN_SCORE_CHANGE` over the
+    /// Listed files whose score fell by at least `MIN_SCORE_CHANGE` over the
     /// window, most first.
     pub getting_worse: Vec<Trend>,
-    /// Code files whose score rose by at least `MIN_SCORE_CHANGE` over the
+    /// Listed files whose score rose by at least `MIN_SCORE_CHANGE` over the
     /// window, most first.
     pub getting_better: Vec<Trend>,
     pub groups: Vec<Group>,
@@ -449,12 +449,15 @@ impl Report {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Hotspots in code, leaving out files like Markdown whose indentation
-    /// isn't complexity.
-    pub fn code_hotspots(&self) -> impl Iterator<Item = &Hotspot> {
-        self.hotspots
-            .iter()
-            .filter(|h| language::for_path(&h.path).is_some_and(|l| l.is_code()))
+    /// Hotspots in files that are `scores::listed`.
+    pub fn listed_hotspots(&self) -> impl Iterator<Item = &Hotspot> {
+        self.hotspots.iter().filter(|h| {
+            let health = self
+                .versions
+                .get(&h.path)
+                .and_then(|v| v.last()?.health.as_deref());
+            scores::listed(&h.path, health, &self.measures)
+        })
     }
 
     pub fn duplicated_lines(&self) -> usize {
@@ -464,7 +467,7 @@ impl Report {
     /// Files listed in the HTML report's findings that have a `FileReport`.
     pub fn highlighted_files(&self) -> BTreeSet<&Path> {
         let hotspots = self
-            .code_hotspots()
+            .listed_hotspots()
             .take(SHOWN_FINDINGS)
             .map(|h| h.path.as_path());
         let copies = self

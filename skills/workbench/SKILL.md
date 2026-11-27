@@ -50,8 +50,8 @@ They don't fail the check.
 
 Run `workbench report --text`. Under Metrics it gives file length, complexity and health score trends for the whole repo and for each language. Under Findings it lists:
 
-- **Hotspots:** code files ranked by changes in the last 90 days × points lost from their health score, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that cost it points. Files that are hard to work with and keep changing are where refactoring pays off most.
-- **Getting worse:** code files whose score fell by 0.5 or more over those 90 days, with the readings that moved it.
+- **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × points lost from their health score, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that cost it points. Files that are hard to work with and keep changing are where refactoring pays off most.
+- **Getting worse:** the same kinds of files, whose score fell by 0.5 or more over those 90 days, with the readings that moved it.
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
 

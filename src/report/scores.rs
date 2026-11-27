@@ -3,10 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use crate::config::Measure;
+use crate::config::{Command, Measure};
 use crate::health::{self, Health, Values};
 use crate::history::Version;
 use crate::language;
@@ -49,6 +49,22 @@ impl Trend {
         let tenths = |score: f64| (score * 10.0).round();
         (tenths(self.to) - tenths(self.from)) / 10.0
     }
+}
+
+/// Whether a file belongs in hotspots and trends: code, or any file one of the
+/// repo's own measures applies to, as the repo wrote it for files it cares
+/// about. Other files, like docs, change often by design.
+pub fn listed(path: &Path, health: Option<&Health>, measures: &BTreeMap<String, Measure>) -> bool {
+    let plugin = |measure: &Rc<str>| {
+        measures
+            .get(&**measure)
+            .is_some_and(|m| matches!(m.command, Command::Script(_)))
+    };
+    language::for_path(path).is_some_and(|l| l.is_code())
+        || health.is_some_and(|health| {
+            health.readings.iter().any(|r| plugin(&r.measure))
+                || health.errors.iter().any(|e| plugin(&e.measure))
+        })
 }
 
 /// The readings costing `health` points, most first.
@@ -142,9 +158,10 @@ fn costs(health: &Health, measures: &BTreeMap<String, Measure>) -> BTreeMap<Key,
     costs
 }
 
-/// Code files at HEAD whose score moved over the window, from the start of
-/// the window, or from when the file was added within it, to now. Versions
-/// left unscored by a failing plugin give way to the nearest scored one.
+/// Files at HEAD that are `listed`, whose score moved over the window: from
+/// the start of the window, or from when the file was added within it, to
+/// now. Versions left unscored by a failing plugin give way to the nearest
+/// scored one.
 pub fn trends(
     versions: &HashMap<PathBuf, Vec<Version>>,
     first_in_window: usize,
@@ -153,7 +170,10 @@ pub fn trends(
     let scored = |v: &&Version| v.health.as_ref().is_some_and(|h| h.score.is_some());
     let mut trends: Vec<Trend> = versions
         .iter()
-        .filter(|(path, _)| language::for_path(path).is_some_and(|l| l.is_code()))
+        .filter(|(path, versions)| {
+            let health = versions.last().and_then(|v| v.health.as_deref());
+            listed(path, health, measures)
+        })
         .filter(|(_, versions)| versions.last().is_some_and(|v| v.measures.is_some()))
         .filter_map(|(path, versions)| {
             let (before, within) =
@@ -220,7 +240,6 @@ pub fn describe(causes: &[Cause], changes: bool) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Command;
     use crate::files::Measures;
     use crate::health::{FunctionValue, Reading};
 
@@ -234,6 +253,13 @@ mod tests {
         };
         BTreeMap::from([
             ("file_lines".to_string(), measure("file-lines", 500, 1000)),
+            (
+                "locator".to_string(),
+                Measure {
+                    command: Command::Script("grep -c Locator || true".to_string()),
+                    ..measure("file-lines", 0, 10)
+                },
+            ),
             (
                 "function_lines".to_string(),
                 measure("function-lines", 40, 80),
@@ -382,6 +408,40 @@ mod tests {
         );
 
         assert!(trends.is_empty());
+    }
+
+    #[test]
+    fn files_a_plugin_measures_are_listed_without_a_known_language() {
+        let with_locator = |commit, score, uses| {
+            let mut version = version(commit, Some(score), Some(100), &[]);
+            let mut health = (**version.health.as_ref().unwrap()).clone();
+            health.readings = vec![Reading {
+                measure: "locator".into(),
+                values: Values::File(uses),
+            }];
+            version.health = Some(Rc::new(health));
+            version
+        };
+        let trends = trends_of(
+            vec![
+                (
+                    "Service.cs",
+                    vec![with_locator(0, 10.0, 0), with_locator(3, 8.0, 5)],
+                ),
+                (
+                    "Other.cs",
+                    vec![
+                        version(0, Some(10.0), Some(100), &[]),
+                        version(3, Some(8.0), Some(800), &[]),
+                    ],
+                ),
+            ],
+            2,
+        );
+
+        assert_eq!(trends.len(), 1);
+        assert_eq!(trends[0].path, Path::new("Service.cs"));
+        assert_eq!(describe(&trends[0].causes, true), ["locator: 0 → 5"]);
     }
 
     #[test]
