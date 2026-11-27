@@ -9,7 +9,7 @@ description: Check code quality in this repo with the workbench CLI, which finds
 
 ## After making changes, before committing
 
-Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only problems your changes introduced, not ones that were already there. On a branch, pass `--base main` to check everything since the branch started.
+Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only problems your changes introduced, not ones that were already there. It can't see what you've already committed, so on a branch, or after committing as you go, run `workbench check --base main` before you merge or hand the work over. Otherwise problems from earlier commits slip through.
 
 - Exit 0: no problems introduced. There may still be warnings, listed on stdout.
 - Exit 1: problems found, listed on stdout.
