@@ -30,6 +30,7 @@ workbench layout         # features laid out unlike their siblings
 workbench report         # writes .workbench/report.html (or --out <path>)
 workbench report --text  # the report as compact text, for agents
 workbench file <path>    # what workbench knows about one file
+workbench trust          # let this repo's plugin measures run, once you've reviewed them
 workbench version        # the version and commit this build came from
 ```
 
@@ -144,6 +145,25 @@ Some things, like running tests for coverage, vary too much between repos to gue
 `.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every check, for file metrics, and for duplicate detection, which skips tests and benchmarks by default. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
 
 It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths`. Nothing checks the measures yet. A section left out keeps its defaults, as does a hotspot setting left out of `[hotspots]`. A repo that lists any measures replaces the defaults, so one it leaves out is off.
+
+#### Writing a plugin
+
+A plugin is a `[[measure]]` whose command isn't one of workbench's own: it's given a file and prints one whole number. For example, to stop new uses of a service locator in C# while it's replaced:
+
+```toml
+[[measure]]
+name    = "service_locator"
+about   = "Being replaced by constructor injection."
+command = 'grep -c "ServiceLocator\." || true'
+paths   = ["**/*.cs"]
+warn    = 0
+fail    = 0
+```
+
+- The command runs with `sh -c` from the repo root. Past versions of a file aren't on disk, so workbench writes each to a temporary copy with the same name, and passes it both on stdin and as `$1`. The real path, relative to the repo root, is in `WORKBENCH_PATH`. One-liners read stdin; a longer measure is easier as a script given the copy, like `command = '.workbench/measures/service_locator.sh "$1"'`.
+- Workbench measures each version of a file once and reuses the result, until the command or a script it names changes, so the number must depend only on the file's contents and path.
+- Printing anything but one whole number, exiting non-zero, or taking over 10 seconds is an error naming the measure and the file, never a silent 0. `grep -c` exits 1 when it finds nothing, hence the `|| true` above.
+- Plugins run code from the repo, so workbench skips them, naming each, until you've reviewed them and run `workbench trust`. Changing a command, or a script it names, needs trusting again. Trust is recorded outside the repo, in `$XDG_STATE_HOME/workbench/trusted` (`~/.local/state` by default), so a repo can't trust itself.
 
 Other settings are still constants in `src/config.rs`, and will move into the config file. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
 

@@ -16,6 +16,9 @@ mod history;
 mod init;
 mod language;
 mod layout;
+// Nothing runs plugin measures yet, only trusts them.
+#[allow(dead_code)]
+mod plugins;
 mod report;
 mod stats;
 
@@ -31,6 +34,7 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench report [--out PATH]  write an HTML report of metrics over git history
   workbench report --text        print the report as compact text, for agents
   workbench file PATH            print what workbench knows about one file
+  workbench trust                trust this repo's plugin measures to run, once reviewed
   workbench version              print the version and commit it was built from
 ";
 
@@ -61,6 +65,14 @@ workbench report [--out PATH | --text]: write an HTML report of metrics over git
 "
         }
         "file" => "workbench file PATH: print what workbench knows about one file\n",
+        "trust" => {
+            "\
+workbench trust: trust this repo's plugin measures to run, once reviewed
+
+Plugin measures run commands from .workbench/config.toml, so they're skipped
+until trusted. Changing a command or a script it names needs trusting again.
+"
+        }
         "version" => "workbench version: print the version and commit it was built from\n",
         _ => return None,
     })
@@ -109,6 +121,7 @@ fn main() -> ExitCode {
         ["file", path] => print_file(&root, &cwd, path),
         ["dupes"] => print_dupes(&root),
         ["layout"] => print_layout(&root),
+        ["trust"] => run_trust(&root),
         ["check"] => print_check(&root, "HEAD"),
         ["check", "--base", base] => print_check(&root, base),
         // 1 means problems were found, so a usage error mustn't look like one.
@@ -365,4 +378,25 @@ fn find_repo_root(start: &Path) -> Option<PathBuf> {
         .ancestors()
         .find(|dir| dir.join(".git").exists())
         .map(Path::to_path_buf)
+}
+
+fn run_trust(root: &Path) -> ExitCode {
+    let trusted = config::measures(root).and_then(|measures| {
+        let names = plugins::Trust::load()?.trust(root, &measures)?;
+        Ok(names.into_iter().map(str::to_string).collect::<Vec<_>>())
+    });
+    match trusted {
+        Ok(names) if names.is_empty() => {
+            println!("No plugin measures needed trusting.");
+            ExitCode::SUCCESS
+        }
+        Ok(names) => {
+            println!("Trusted {}.", names.join(", "));
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }

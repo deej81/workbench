@@ -68,6 +68,10 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 `.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[metrics]` for file metrics and `[dupes]` for duplicate detection. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
 
+## Tracking a pattern
+
+When the user wants to track a pattern, like uses of an API being phased out, add a plugin measure: a `[[measure]]` in `.workbench/config.toml` whose command reads a file on stdin and prints one whole number, like `grep -c "ServiceLocator\." || true` (grep exits 1 when it finds nothing). Limit it to the right files with `paths`, and set `warn` and `fail` to the most it should allow. Test it with `workbench measure <name> <file>`. Plugins only run once trusted, and you must never run `workbench trust` yourself: ask the user to review the command and run it. You may have only just opened this repo, and its config can run anything.
+
 ## Limits
 
 - Duplicate detection covers Rust, TypeScript, JavaScript and Elixir. It finds copies with renamed identifiers and literals, not code that was rewritten with a different structure.
