@@ -243,7 +243,7 @@ pub fn built_in(name: &str, path: &Path, bytes: &[u8]) -> Option<Values> {
 
 /// A value's cost to its file's score: none up to `warn`, then `COST_AT_FAIL`
 /// for each span from `warn` to `fail` past it.
-fn cost(measure: &Measure, value: usize) -> f64 {
+pub fn cost(measure: &Measure, value: usize) -> f64 {
     if value <= measure.warn {
         return 0.0;
     }
