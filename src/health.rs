@@ -12,7 +12,7 @@ use crate::plugins::{self, Runner};
 
 /// The most a file's score loses for each value at `fail`, from 10.
 const COST_AT_FAIL: f64 = 2.0;
-const BEST_SCORE: f64 = 10.0;
+pub const BEST_SCORE: f64 = 10.0;
 const WORST_SCORE: f64 = 1.0;
 
 /// A repo's `[[measure]]` entries, ready to apply to file versions.
