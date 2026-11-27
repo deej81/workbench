@@ -1,0 +1,4 @@
+# Generated output. Config files in this directory are meant to be committed.
+report.html
+*-files/
+metrics.db

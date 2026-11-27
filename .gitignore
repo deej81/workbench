@@ -2,6 +2,8 @@
 .direnv
 result
 /fixtures
-/.workbench/report.html
-/.workbench/*-files
 /.playwright-mcp
+# Claude Code's agent worktrees, and the skill `workbench init --skill` copies
+# from skills/workbench, which is the one to edit.
+/.claude/worktrees/
+/.claude/skills/workbench/
