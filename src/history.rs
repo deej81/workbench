@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::rc::Rc;
 
 use ignore::overrides::Override;
 
 use crate::files::{self, Measures};
+use crate::health::{Engine, Health};
 
 // A commit that removes or rewrites at least this share of a file's lines replaces
 // most of the code its earlier changes touched, so the change count starts again.
@@ -53,7 +55,8 @@ pub struct History {
     root: PathBuf,
     ignored: Override,
     blobs: Blobs,
-    measures_by_blob: HashMap<String, Option<Measures>>,
+    engine: Engine,
+    measures_by_blob: HashMap<String, Option<(Measures, Rc<Health>)>>,
     changes_since: i64,
     previous_commit: Option<String>,
     previous_blobs: HashMap<PathBuf, String>,
@@ -64,12 +67,14 @@ pub struct History {
 
 /// A path's measures from a commit until its next version. Recorded only when
 /// the blob changes, so memory grows with changes rather than commits × files.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Version {
     /// Index of the commit, in the order commits were read.
     pub commit: usize,
     /// `None` from when the path is deleted or becomes binary.
     pub measures: Option<Measures>,
+    /// Shared with every version of the same blob. `None` with `measures`.
+    pub health: Option<Rc<Health>>,
 }
 
 impl History {
@@ -79,6 +84,7 @@ impl History {
             root: root.to_path_buf(),
             ignored: files::ignored(root, files::Check::Metrics)?,
             blobs: Blobs::open(root)?,
+            engine: Engine::open(root)?,
             measures_by_blob: HashMap::new(),
             changes_since,
             previous_commit: None,
@@ -110,7 +116,7 @@ impl History {
         let mut blobs = HashMap::new();
         let mut measured = Vec::new();
         for (path, blob) in tree_files(&self.root, &self.ignored, &commit.id)? {
-            if let Some(measures) = self.measure(&path, &blob)? {
+            if let Some((measures, health)) = self.measure(&path, &blob)? {
                 let previous_blob = self.previous_blobs.get(&path);
                 let changed = previous_blob.is_none_or(|b| *b != blob);
                 if changed {
@@ -120,12 +126,13 @@ impl History {
                         .push(Version {
                             commit: self.commits_read,
                             measures: Some(measures),
+                            health: Some(health),
                         });
                 }
                 if in_window && changed {
                     let previous_lines = previous_blob
-                        .and_then(|b| self.measures_by_blob.get(b).copied().flatten())
-                        .map_or(0, |m| m.lines);
+                        .and_then(|b| self.measures_by_blob.get(b)?.as_ref())
+                        .map_or(0, |(m, _)| m.lines);
                     let rewritten = previous_lines > 0
                         && removed.get(&path).copied().unwrap_or(0) * 100
                             >= previous_lines * REWRITE_PERCENT;
@@ -145,6 +152,7 @@ impl History {
                 versions.push(Version {
                     commit: self.commits_read,
                     measures: None,
+                    health: None,
                 });
             }
         }
@@ -154,13 +162,24 @@ impl History {
         Ok(measured)
     }
 
-    fn measure(&mut self, path: &Path, blob: &str) -> io::Result<Option<Measures>> {
-        if let Some(&measures) = self.measures_by_blob.get(blob) {
-            return Ok(measures);
+    fn measure(&mut self, path: &Path, blob: &str) -> io::Result<Option<(Measures, Rc<Health>)>> {
+        if let Some(measured) = self.measures_by_blob.get(blob) {
+            return Ok(measured.clone());
         }
-        let measures = files::measure(path, &self.blobs.read(blob)?);
-        self.measures_by_blob.insert(blob.to_string(), measures);
-        Ok(measures)
+        let bytes = self.blobs.read(blob)?;
+        let functions = files::functions(path, &bytes);
+        let measured = match files::measure_with(&bytes, functions.as_deref()) {
+            Some(measures) => {
+                let health = self
+                    .engine
+                    .evaluate(path, &bytes, &measures, functions.as_deref())?;
+                Some((measures, Rc::new(health)))
+            }
+            None => None,
+        };
+        self.measures_by_blob
+            .insert(blob.to_string(), measured.clone());
+        Ok(measured)
     }
 }
 
@@ -285,6 +304,8 @@ pub fn git(root: &Path, args: &[&str]) -> io::Result<String> {
 mod tests {
     use super::*;
     use std::fs;
+
+    use crate::health::{Reading, Values};
 
     fn git_in(dir: &Path) -> Command {
         let mut command = Command::new("git");
@@ -472,6 +493,20 @@ mod tests {
                 complexity: 0,
                 longest_function: Some(0),
                 nesting: Some(0),
+            }),
+            health: lines.map(|lines| {
+                let reading = |measure: &str, values| Reading {
+                    measure: measure.into(),
+                    values,
+                };
+                Rc::new(Health {
+                    score: 10.0,
+                    readings: vec![
+                        reading("file_lines", Values::File(lines)),
+                        reading("function_lines", Values::Functions(Vec::new())),
+                        reading("nesting_depth", Values::Functions(Vec::new())),
+                    ],
+                })
             }),
         };
         let expected = HashMap::from([

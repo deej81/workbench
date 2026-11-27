@@ -11,6 +11,7 @@ mod dupes;
 #[allow(dead_code)]
 mod embeddings;
 mod files;
+mod health;
 mod history;
 mod init;
 mod language;

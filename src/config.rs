@@ -66,8 +66,6 @@ pub struct Measure {
 
 /// Each `[[measure]]`, by name. A repo that lists any replaces the defaults
 /// whole, so a measure it leaves out is off.
-// Nothing measures files with these yet.
-#[allow(dead_code)]
 pub fn measures(root: &Path) -> io::Result<BTreeMap<String, Measure>> {
     let (repo, defaults) = files(root)?;
     let not_entries = || in_file("measure must be a list of entries, like [[measure]]");

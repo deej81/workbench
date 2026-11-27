@@ -95,8 +95,11 @@ pub struct Measures {
 }
 
 pub fn measure(path: &Path, bytes: &[u8]) -> Option<Measures> {
-    let functions = functions(path, bytes);
-    let functions = functions.as_deref();
+    measure_with(bytes, functions(path, bytes).as_deref())
+}
+
+/// Like `measure`, from the file's functions where they're already found.
+pub fn measure_with(bytes: &[u8], functions: Option<&[Function]>) -> Option<Measures> {
     Some(Measures {
         lines: line_count(bytes)?,
         complexity: complexity(bytes),

@@ -1,0 +1,372 @@
+use std::io;
+use std::ops::RangeInclusive;
+use std::path::Path;
+use std::rc::Rc;
+
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+
+use crate::config::{self, Command, Measure};
+use crate::files::{self, Function};
+
+/// The most a file's score loses for each value at `fail`, from 10.
+const COST_AT_FAIL: f64 = 2.0;
+const BEST_SCORE: f64 = 10.0;
+const WORST_SCORE: f64 = 1.0;
+
+/// A repo's `[[measure]]` entries, ready to apply to file versions.
+pub struct Engine {
+    measures: Vec<Applied>,
+    runner: plugins::Runner,
+}
+
+struct Applied {
+    name: Rc<str>,
+    measure: Measure,
+    /// `None` for every file.
+    paths: Option<Gitignore>,
+}
+
+/// A file version's values for each measure applying to it, and its score.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Health {
+    pub score: f64,
+    pub readings: Vec<Reading>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    pub measure: Rc<str>,
+    pub values: Values,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Values {
+    File(usize),
+    Functions(Vec<FunctionValue>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FunctionValue {
+    pub name: Option<String>,
+    /// 1-based.
+    pub lines: RangeInclusive<usize>,
+    pub value: usize,
+}
+
+impl Engine {
+    pub fn open(root: &Path) -> io::Result<Self> {
+        let measures = config::measures(root)?
+            .into_iter()
+            .map(|(name, measure)| {
+                let paths = paths(root, &name, &measure.paths)?;
+                Ok(Applied {
+                    name: name.into(),
+                    measure,
+                    paths,
+                })
+            })
+            .collect::<io::Result<_>>()?;
+        Ok(Engine {
+            measures,
+            runner: plugins::Runner::new(root)?,
+        })
+    }
+
+    pub fn measure(&self, name: &str) -> Option<&Measure> {
+        self.measures
+            .iter()
+            .find(|applied| &*applied.name == name)
+            .map(|applied| &applied.measure)
+    }
+
+    /// `functions` and `measures` are the file's own, so built-ins reuse the
+    /// parse they came from.
+    pub fn evaluate(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        measures: &files::Measures,
+        functions: Option<&[Function]>,
+    ) -> io::Result<Health> {
+        let mut readings = Vec::new();
+        for applied in &self.measures {
+            let applies = applied
+                .paths
+                .as_ref()
+                .is_none_or(|paths| paths.matched_path_or_any_parents(path, false).is_ignore());
+            if !applies {
+                continue;
+            }
+            let values = match &applied.measure.command {
+                Command::BuiltIn(built_in) => built_in_values(built_in, measures, functions),
+                Command::Script(command) => self
+                    .runner
+                    .run(&applied.name, command, path, bytes)?
+                    .map(Values::File),
+            };
+            let Some(values) = values else {
+                continue;
+            };
+            readings.push(Reading {
+                measure: applied.name.clone(),
+                values,
+            });
+        }
+        Ok(Health {
+            score: self.score(&readings),
+            readings,
+        })
+    }
+
+    pub fn score(&self, readings: &[Reading]) -> f64 {
+        let cost: f64 = readings
+            .iter()
+            .filter_map(|reading| {
+                let measure = self.measure(&reading.measure)?;
+                Some(match &reading.values {
+                    Values::File(value) => cost(measure, *value),
+                    Values::Functions(functions) => functions
+                        .iter()
+                        .map(|function| cost(measure, function.value))
+                        .sum(),
+                })
+            })
+            .sum();
+        (BEST_SCORE - cost).max(WORST_SCORE)
+    }
+}
+
+fn paths(root: &Path, name: &str, patterns: &[String]) -> io::Result<Option<Gitignore>> {
+    if patterns.is_empty() {
+        return Ok(None);
+    }
+    let mut builder = GitignoreBuilder::new(root);
+    for pattern in patterns {
+        builder.add_line(None, pattern).map_err(|err| {
+            config::in_file(format!(
+                "[[measure]] {name} invalid pattern {pattern:?}: {err}"
+            ))
+        })?;
+    }
+    builder.build().map(Some).map_err(config::in_file)
+}
+
+/// `None` where the measure doesn't apply, like function length in a
+/// language without a parser.
+fn built_in_values(
+    built_in: &str,
+    measures: &files::Measures,
+    functions: Option<&[Function]>,
+) -> Option<Values> {
+    let per_function = |value: fn(&Function) -> Option<usize>| {
+        Values::Functions(
+            functions
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|function| {
+                    Some(FunctionValue {
+                        name: function.name.clone(),
+                        lines: function.lines.clone(),
+                        value: value(function)?,
+                    })
+                })
+                .collect(),
+        )
+    };
+    match built_in {
+        "file-lines" => Some(Values::File(measures.lines)),
+        _ if functions.is_none() => None,
+        // Data, like a table of translations, is long without being hard to read.
+        "function-lines" => Some(per_function(|f| (!f.mostly_values).then_some(f.own_lines))),
+        "nesting-depth" => Some(per_function(|f| Some(f.nesting))),
+        _ => unreachable!("config only accepts built-in measures workbench has"),
+    }
+}
+
+/// A value's cost to its file's score: none up to `warn`, then `COST_AT_FAIL`
+/// for each span from `warn` to `fail` past it.
+fn cost(measure: &Measure, value: usize) -> f64 {
+    if value <= measure.warn {
+        return 0.0;
+    }
+    let span = (measure.fail - measure.warn).max(1);
+    COST_AT_FAIL * (value - measure.warn) as f64 / span as f64
+}
+
+// Stands in for the plugin runner until it lands, with the same interface.
+mod plugins {
+    use std::io;
+    use std::path::Path;
+
+    pub struct Runner;
+
+    impl Runner {
+        pub fn new(_root: &Path) -> io::Result<Self> {
+            Ok(Runner)
+        }
+
+        /// `None` where the measure was skipped, as the user doesn't trust it.
+        pub fn run(
+            &self,
+            name: &str,
+            _command: &str,
+            _path: &Path,
+            _bytes: &[u8],
+        ) -> io::Result<Option<usize>> {
+            Err(io::Error::other(format!(
+                "[[measure]] {name}: measures run as commands aren't supported yet"
+            )))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    fn engine(name: &str, config: Option<&str>) -> Engine {
+        let dir = std::env::temp_dir().join(format!("workbench-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".workbench")).unwrap();
+        if let Some(config) = config {
+            fs::write(dir.join(".workbench/config.toml"), config).unwrap();
+        }
+        let engine = Engine::open(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        engine.unwrap()
+    }
+
+    fn evaluate(engine: &Engine, path: &str, source: &str) -> io::Result<Health> {
+        let path = Path::new(path);
+        let functions = files::functions(path, source.as_bytes());
+        let measures = files::measure_with(source.as_bytes(), functions.as_deref()).unwrap();
+        engine.evaluate(path, source.as_bytes(), &measures, functions.as_deref())
+    }
+
+    fn function_lines(values: &[usize]) -> Vec<Reading> {
+        let functions = values
+            .iter()
+            .map(|&value| FunctionValue {
+                name: None,
+                lines: 1..=value,
+                value,
+            })
+            .collect();
+        vec![Reading {
+            measure: "function_lines".into(),
+            values: Values::Functions(functions),
+        }]
+    }
+
+    #[test]
+    fn each_value_over_warn_costs_two_points_per_span_to_fail() {
+        let engine = engine("health-score", None);
+        let score = |values: &[usize]| engine.score(&function_lines(values));
+        let rounded = |values: &[usize]| (score(values) * 10.0).round() / 10.0;
+        assert_eq!(score(&[40, 12]), 10.0);
+        assert_eq!(rounded(&[82]), 7.9);
+        assert_eq!(rounded(&[124]), 5.8);
+        assert_eq!(rounded(&[106]), 6.7);
+        assert_eq!(score(&[70, 68, 61, 60, 53, 47, 46]), 3.75);
+        assert_eq!(score(&[400]), 1.0);
+    }
+
+    #[test]
+    fn warn_equal_to_fail_counts_as_a_span_of_one() {
+        let config = r#"
+            [[measure]]
+            name = "function_lines"
+            about = "a"
+            command = "workbench measure function-lines"
+            warn = 30
+            fail = 30
+        "#;
+        let engine = engine("health-span", Some(config));
+        assert_eq!(engine.score(&function_lines(&[31])), 8.0);
+    }
+
+    #[test]
+    fn measures_apply_to_their_paths_and_languages() {
+        let config = r#"
+            [[measure]]
+            name = "file_lines"
+            about = "a"
+            command = "workbench measure file-lines"
+            warn = 1
+            fail = 3
+
+            [[measure]]
+            name = "function_lines"
+            about = "a"
+            command = "workbench measure function-lines"
+            paths = ["src/"]
+            warn = 1
+            fail = 2
+        "#;
+        let engine = engine("health-paths", Some(config));
+        let source = "fn a() {\n    b();\n}\n";
+        let measured = |path| {
+            evaluate(&engine, path, source)
+                .unwrap()
+                .readings
+                .into_iter()
+                .map(|reading| reading.measure.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(measured("src/a/b.rs"), ["file_lines", "function_lines"]);
+        assert_eq!(measured("lib/a.rs"), ["file_lines"]);
+        assert_eq!(measured("src/a.md"), ["file_lines"]);
+
+        let health = evaluate(&engine, "src/a.rs", source).unwrap();
+        // 3 lines is at fail for the file and two spans past warn for the function.
+        assert_eq!(health.score, 4.0);
+        assert_eq!(
+            health.readings[1].values,
+            Values::Functions(vec![FunctionValue {
+                name: Some("a".to_string()),
+                lines: 1..=3,
+                value: 3,
+            }])
+        );
+    }
+
+    #[test]
+    fn functions_mostly_of_values_have_no_length() {
+        let engine = engine("health-values", None);
+        let locale = r#"const error = () => {
+  const Sizable = {
+    string: { unit: "characters", verb: "to have" },
+    file: { unit: "bytes", verb: "to have" },
+  };
+  return Sizable;
+};
+"#;
+        let health = evaluate(&engine, "en.ts", locale).unwrap();
+        let lengths = health
+            .readings
+            .iter()
+            .find(|reading| &*reading.measure == "function_lines")
+            .map(|reading| &reading.values);
+        assert_eq!(lengths, Some(&Values::Functions(Vec::new())));
+    }
+
+    #[test]
+    fn measures_run_as_commands_are_not_supported_yet() {
+        let config = r#"
+            [[measure]]
+            name = "locators"
+            about = "a"
+            command = "scripts/count ServiceLocator"
+            warn = 0
+            fail = 5
+        "#;
+        let engine = engine("health-script", Some(config));
+        let err = evaluate(&engine, "a.cs", "ServiceLocator\n").unwrap_err();
+        assert!(
+            err.to_string().starts_with("[[measure]] locators:"),
+            "{err}"
+        );
+    }
+}
