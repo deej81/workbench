@@ -99,6 +99,16 @@ pub fn for_path(path: &Path) -> Option<&'static dyn Language> {
         .find(|lang| lang.extensions().contains(&ext))
 }
 
+/// The file's language and syntax tree, if its language has a grammar.
+pub fn parse(path: &Path, bytes: &[u8]) -> Option<(&'static dyn Language, tree_sitter::Tree)> {
+    let lang = for_path(path)?;
+    let mut parser = tree_sitter::Parser::new();
+    parser
+        .set_language(&lang.grammar(path)?)
+        .expect("grammar is compatible with the tree-sitter version");
+    Some((lang, parser.parse(bytes, None)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

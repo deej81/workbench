@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 ignore = "0.4"
+sha2 = "0.10"
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 tree-sitter = "0.27"
 tree-sitter-elixir = "0.3"

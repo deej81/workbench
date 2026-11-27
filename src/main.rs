@@ -7,6 +7,9 @@ use stats::Summary;
 mod check;
 mod config;
 mod dupes;
+// Nothing generates embeddings yet.
+#[allow(dead_code)]
+mod embeddings;
 mod files;
 mod history;
 mod init;

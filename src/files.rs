@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::WalkBuilder;
-use tree_sitter::Parser;
 
 use crate::config;
 use crate::language;
@@ -147,13 +146,7 @@ fn complexity(bytes: &[u8]) -> usize {
 }
 
 fn longest_function(path: &Path, bytes: &[u8]) -> Option<usize> {
-    let lang = language::for_path(path)?;
-    let grammar = lang.grammar(path)?;
-    let mut parser = Parser::new();
-    parser
-        .set_language(&grammar)
-        .expect("grammar is compatible with the tree-sitter version");
-    let tree = parser.parse(bytes, None)?;
+    let (lang, tree) = language::parse(path, bytes)?;
     let mut longest = 0;
     let mut cursor = tree.walk();
     // Iterative, because recursing would overflow the stack on deeply nested code.
