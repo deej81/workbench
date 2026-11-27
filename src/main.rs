@@ -136,8 +136,8 @@ fn main() -> ExitCode {
         ["dupes"] => print_dupes(&root),
         ["layout"] => print_layout(&root),
         ["trust"] => run_trust(&root),
-        ["check"] => print_check(&root, "HEAD"),
-        ["check", "--base", base] => print_check(&root, base),
+        ["check"] => check::print(&root, "HEAD"),
+        ["check", "--base", base] => check::print(&root, base),
         // 1 means problems were found, so a usage error mustn't look like one.
         ["check", ..] => {
             eprint!("{PRIMER}");
@@ -263,145 +263,6 @@ fn print_layout(root: &Path) -> ExitCode {
         print!("{text}");
     }
     ExitCode::SUCCESS
-}
-
-fn print_check(root: &Path, base: &str) -> ExitCode {
-    let checked = check::introduced_dupes(root, base)
-        .and_then(|dupes| Ok((dupes, check::health(root, base)?)));
-    let (dupes, health) = match checked {
-        Ok(checked) => checked,
-        Err(err) => {
-            eprintln!("workbench: {err}");
-            return ExitCode::from(2);
-        }
-    };
-    let failed = |finding: &&check::Finding| finding.level == check::Level::Fail;
-    let problems = dupes.len()
-        + health
-            .iter()
-            .flat_map(|file| file.findings.iter().filter(failed))
-            .count();
-    if problems == 0 {
-        println!("No problems introduced since {base}.");
-    } else {
-        let plural = if problems == 1 { "" } else { "s" };
-        println!("{problems} problem{plural} introduced since {base}");
-    }
-    dupes.iter().for_each(print_dupe);
-    for file in health
-        .iter()
-        .filter(|file| file.findings.iter().any(|f| failed(&f)))
-    {
-        print_failing(file);
-    }
-    print_warnings(&health);
-    if problems == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
-}
-
-fn print_warnings(health: &[check::FileHealth]) {
-    for file in health {
-        for finding in file
-            .findings
-            .iter()
-            .filter(|f| f.level == check::Level::Warn)
-        {
-            let (label, _, _) = describe(finding);
-            println!();
-            println!("Warning: {}", label.to_lowercase());
-            print_finding(&file.path, finding, "  ");
-        }
-    }
-}
-fn print_dupe(dupe: &check::Dupe) {
-    println!();
-    println!("Duplicated code");
-    for (label, copies) in [("new", &dupe.new), ("existing", &dupe.existing)] {
-        for copy in copies {
-            println!(
-                "  {label:<9} {}:{}-{}",
-                copy.path.display(),
-                copy.lines.start(),
-                copy.lines.end()
-            );
-        }
-    }
-    println!("  {}", dupes::describe_differences(&dupe.differences));
-    if dupe.existing.is_empty() {
-        println!("  Extract one shared version instead of repeating the code.");
-    } else {
-        println!("  Reuse the existing code, or extract it so both can share it.");
-    }
-}
-
-/// A file's failures under its health before and after, which the warnings
-/// that follow leave out, to keep them short.
-fn print_failing(file: &check::FileHealth) {
-    let after = report::format_value(file.after);
-    let scores = match file.before {
-        Some(before) => format!("{} -> {after}", report::format_value(before)),
-        None => after,
-    };
-    println!();
-    println!("{}  health {scores}", file.path.display());
-    for finding in file
-        .findings
-        .iter()
-        .filter(|f| f.level == check::Level::Fail)
-    {
-        let (label, _, advice) = describe(finding);
-        println!("  {label} (fail)");
-        print_finding(&file.path, finding, "    ");
-        println!("    {advice}");
-    }
-}
-
-/// What a finding is called, the unit of its value, and what to do about it.
-/// A repo's own measures are known by their name and `about`.
-fn describe(finding: &check::Finding) -> (&str, &str, &str) {
-    match finding.measure.command {
-        config::Command::BuiltIn("function-lines") => (
-            "Long function",
-            " lines",
-            "Split it into steps that each have a name.",
-        ),
-        config::Command::BuiltIn("nesting-depth") => (
-            "Deep nesting",
-            " levels",
-            "Return early, or move the inner levels into a function of their own.",
-        ),
-        config::Command::BuiltIn(_) => (
-            "Long file",
-            " lines",
-            "Split it into files that each do one thing.",
-        ),
-        config::Command::Script(_) => (&finding.name, "", &finding.measure.about),
-    }
-}
-
-fn print_finding(path: &Path, finding: &check::Finding, indent: &str) {
-    match &finding.function {
-        Some((name, lines)) => println!(
-            "{indent}{}:{}-{}  {}",
-            path.display(),
-            lines.start(),
-            lines.end(),
-            name.as_deref().unwrap_or("(anonymous)")
-        ),
-        None => println!("{indent}{}", path.display()),
-    }
-    let (_, unit, _) = describe(finding);
-    let (level, limit) = match finding.level {
-        check::Level::Warn => ("warn", finding.measure.warn),
-        check::Level::Fail => ("fail", finding.measure.fail),
-    };
-    let was = finding
-        .was
-        .map_or(String::new(), |was| format!(", was {was}"));
-    println!("{indent}{}{unit} ({level} {limit}){was}", finding.value);
 }
 
 fn run_init(root: &Path, with_skill: bool) -> ExitCode {

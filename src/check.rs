@@ -11,6 +11,9 @@ use crate::health::{Engine, FunctionValue, Health, Values};
 use crate::history::{self, Blobs};
 use crate::language;
 
+mod print;
+
+pub use print::print;
 
 /// A group of duplicated code that the changes added to.
 pub struct Dupe {
