@@ -22,45 +22,51 @@ pub const CHANGE_WINDOW_DAYS: i64 = 90;
 pub struct Metric {
     pub html_label: &'static str,
     pub text_label: &'static str,
-    pub value: fn(&Summary) -> f64,
+    /// `None` where the section has nothing this metric can measure.
+    pub value: fn(&Summary) -> Option<f64>,
 }
 
 // One table for both outputs, so adding a metric can't leave them disagreeing.
-pub const METRICS: [Metric; 7] = [
+pub const METRICS: [Metric; 8] = [
     Metric {
         html_label: "Files",
         text_label: "files",
-        value: |s| s.files as f64,
+        value: |s| Some(s.files as f64),
     },
     Metric {
         html_label: "Median file length (lines)",
         text_label: "median lines",
-        value: |s| s.lines.median,
+        value: |s| Some(s.lines.median),
     },
     Metric {
         html_label: "Mean file length (lines)",
         text_label: "mean lines",
-        value: |s| s.lines.mean,
+        value: |s| Some(s.lines.mean),
     },
     Metric {
         html_label: "Longest file (lines)",
         text_label: "max lines",
-        value: |s| s.lines.max as f64,
+        value: |s| Some(s.lines.max as f64),
+    },
+    Metric {
+        html_label: "Longest function (lines)",
+        text_label: "longest function",
+        value: |s| s.longest_function.map(|l| l as f64),
     },
     Metric {
         html_label: "Median file complexity",
         text_label: "median complexity",
-        value: |s| s.complexity.median,
+        value: |s| Some(s.complexity.median),
     },
     Metric {
         html_label: "Mean file complexity",
         text_label: "mean complexity",
-        value: |s| s.complexity.mean,
+        value: |s| Some(s.complexity.mean),
     },
     Metric {
         html_label: "Most complex file",
         text_label: "max complexity",
-        value: |s| s.complexity.max as f64,
+        value: |s| Some(s.complexity.max as f64),
     },
 ];
 
@@ -225,7 +231,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
                 .is_none_or(|v| v.measures.is_none())
         })
         .filter_map(|copy| {
-            let measures = files::measure(&fs::read(root.join(&copy.path)).ok()?)?;
+            let measures = files::measure(&copy.path, &fs::read(root.join(&copy.path)).ok()?)?;
             Some((copy.path.clone(), measures))
         })
         .collect();
@@ -294,6 +300,17 @@ impl Section {
             .last()
             .and_then(Option::as_ref)
             .map_or(0, |s| s.files)
+    }
+
+    /// Metrics with a value at some commit, so sections like Markdown don't
+    /// show metrics that need a parser.
+    pub fn metrics(&self) -> impl Iterator<Item = &'static Metric> + '_ {
+        METRICS.iter().filter(|metric| {
+            self.points
+                .iter()
+                .flatten()
+                .any(|s| (metric.value)(s).is_some())
+        })
     }
 }
 

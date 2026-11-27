@@ -18,6 +18,15 @@ pub const LITERALS: &[&str] = &[
     "jsx_text",
 ];
 
+pub const FUNCTIONS: &[&str] = &[
+    "function_declaration",
+    "function_expression",
+    "generator_function_declaration",
+    "generator_function",
+    "arrow_function",
+    "method_definition",
+];
+
 impl Language for JavaScript {
     fn name(&self) -> &'static str {
         "JavaScript"
@@ -44,5 +53,9 @@ impl Language for JavaScript {
 
     fn literals(&self) -> &'static [&'static str] {
         LITERALS
+    }
+
+    fn is_function(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
+        FUNCTIONS.contains(&node.kind())
     }
 }

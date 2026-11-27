@@ -41,6 +41,10 @@ impl Language for Rust {
         &[("match_arm", "pattern")]
     }
 
+    fn is_function(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
+        matches!(node.kind(), "function_item" | "closure_expression")
+    }
+
     // Unit tests live beside the code, in items marked by an attribute among
     // the ones stacked before them.
     fn is_test_item(&self, node: tree_sitter::Node, source: &[u8]) -> bool {

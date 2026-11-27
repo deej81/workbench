@@ -96,6 +96,11 @@ impl Language for Elixir {
         Some((name.utf8_text(source).ok()?, params))
     }
 
+    // Each clause is measured on its own, since a reader takes them one at a time.
+    fn is_function(&self, node: tree_sitter::Node, source: &[u8]) -> bool {
+        node.kind() == "anonymous_function" || self.clause(node, source).is_some()
+    }
+
     // Only inside `from`, so options like `where:` passed elsewhere aren't taken
     // for a query's.
     fn filters_rows(&self, node: tree_sitter::Node, source: &[u8]) -> bool {

@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS, METRICS};
+use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS};
 use crate::dupes::Group;
 use crate::files::Measures;
 use crate::history::{Commit, Version};
@@ -118,12 +118,12 @@ fn render(report: &Report, links: &Links) -> String {
             html.push_str(&dupes_table(report, &section.dupes, links));
         }
         html.push_str("<div class=\"charts\">\n");
-        for metric in &METRICS {
+        for metric in section.metrics() {
             let _ = writeln!(html, "<div><h3>{}</h3>", metric.html_label);
             let points: Vec<(i64, Option<f64>)> = commits
                 .iter()
                 .zip(&section.points)
-                .map(|(commit, point)| (commit.time, point.as_ref().map(metric.value)))
+                .map(|(commit, point)| (commit.time, point.as_ref().and_then(metric.value)))
                 .collect();
             html.push_str(&chart(commits, &points));
             html.push_str("</div>\n");

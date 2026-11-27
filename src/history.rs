@@ -110,7 +110,7 @@ impl History {
         let mut blobs = HashMap::new();
         let mut measured = Vec::new();
         for (path, blob) in tree_files(&self.root, &self.ignored, &commit.id)? {
-            if let Some(measures) = self.measure(&blob)? {
+            if let Some(measures) = self.measure(&path, &blob)? {
                 let previous_blob = self.previous_blobs.get(&path);
                 let changed = previous_blob.is_none_or(|b| *b != blob);
                 if changed {
@@ -154,11 +154,11 @@ impl History {
         Ok(measured)
     }
 
-    fn measure(&mut self, blob: &str) -> io::Result<Option<Measures>> {
+    fn measure(&mut self, path: &Path, blob: &str) -> io::Result<Option<Measures>> {
         if let Some(&measures) = self.measures_by_blob.get(blob) {
             return Ok(measures);
         }
-        let measures = files::measure(&self.blobs.read(blob)?);
+        let measures = files::measure(path, &self.blobs.read(blob)?);
         self.measures_by_blob.insert(blob.to_string(), measures);
         Ok(measures)
     }
@@ -421,6 +421,7 @@ mod tests {
                 Measures {
                     lines,
                     complexity: 0,
+                    longest_function: Some(0),
                 },
             )
         };
@@ -468,6 +469,7 @@ mod tests {
             measures: lines.map(|lines| Measures {
                 lines,
                 complexity: 0,
+                longest_function: Some(0),
             }),
         };
         let expected = HashMap::from([

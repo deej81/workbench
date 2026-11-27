@@ -10,6 +10,7 @@ files             19 → 622
 median lines      31 → 80
 mean lines        50.2 → 205.4
 max lines         335 → 5309
+longest function  117 → 2477
 median complexity 28 → 70
 mean complexity   63.2 → 267.8
 max complexity    423 → 13165
@@ -41,6 +42,7 @@ files             18 → 517
 median lines      31 → 83
 mean lines        52.4 → 201.6
 max lines         335 → 5309
+longest function  117 → 2477
 median complexity 28 → 82
 mean complexity   66.3 → 300.3
 max complexity    423 → 13165
@@ -68,6 +70,7 @@ files             18 → 7
 median lines      41 → 30
 mean lines        58.9 → 62.3
 max lines         175 → 271
+longest function  168 → 228
 median complexity 57 → 27
 mean complexity   98.1 → 160.3
 max complexity    602 → 975

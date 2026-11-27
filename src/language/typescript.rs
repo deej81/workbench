@@ -38,4 +38,8 @@ impl Language for TypeScript {
     fn literals(&self) -> &'static [&'static str] {
         javascript::LITERALS
     }
+
+    fn is_function(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
+        javascript::FUNCTIONS.contains(&node.kind())
+    }
 }

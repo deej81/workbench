@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::WalkBuilder;
+use tree_sitter::Parser;
 
 use crate::config;
+use crate::language;
 
 const TAB_WIDTH: usize = 4;
 
@@ -81,19 +83,23 @@ pub fn walk(root: &Path, check: Check) -> io::Result<impl Iterator<Item = PathBu
 pub struct Measures {
     pub lines: usize,
     pub complexity: usize,
+    /// In lines, 0 where the file has no functions and `None` where its
+    /// language has no parser.
+    pub longest_function: Option<usize>,
 }
 
-pub fn measure(bytes: &[u8]) -> Option<Measures> {
+pub fn measure(path: &Path, bytes: &[u8]) -> Option<Measures> {
     Some(Measures {
         lines: line_count(bytes)?,
         complexity: complexity(bytes),
+        longest_function: longest_function(path, bytes),
     })
 }
 
 pub fn file_measures(root: &Path) -> io::Result<Vec<(PathBuf, Measures)>> {
     Ok(walk(root, Check::Metrics)?
         .filter_map(|path| {
-            let measures = measure(&fs::read(root.join(&path)).ok()?)?;
+            let measures = measure(&path, &fs::read(root.join(&path)).ok()?)?;
             Some((path, measures))
         })
         .collect())
@@ -140,6 +146,37 @@ fn complexity(bytes: &[u8]) -> usize {
     widths.iter().map(|width| width / level).sum()
 }
 
+fn longest_function(path: &Path, bytes: &[u8]) -> Option<usize> {
+    let lang = language::for_path(path)?;
+    let grammar = lang.grammar(path)?;
+    let mut parser = Parser::new();
+    parser
+        .set_language(&grammar)
+        .expect("grammar is compatible with the tree-sitter version");
+    let tree = parser.parse(bytes, None)?;
+    let mut longest = 0;
+    let mut cursor = tree.walk();
+    // Iterative, because recursing would overflow the stack on deeply nested code.
+    loop {
+        let node = cursor.node();
+        if lang.is_function(node, bytes) {
+            let lines = node.end_position().row - node.start_position().row + 1;
+            longest = longest.max(lines);
+        }
+        if cursor.goto_first_child() || cursor.goto_next_sibling() {
+            continue;
+        }
+        loop {
+            if !cursor.goto_parent() {
+                return Some(longest);
+            }
+            if cursor.goto_next_sibling() {
+                break;
+            }
+        }
+    }
+}
+
 pub fn sort_longest_first(files: &mut [(PathBuf, Measures)]) {
     // Ties are broken by path because walk order varies between filesystems.
     files.sort_by(|(a_path, a), (b_path, b)| b.lines.cmp(&a.lines).then(a_path.cmp(b_path)));
@@ -183,6 +220,22 @@ mod tests {
         assert_eq!(complexity(tabs.as_bytes()), 4);
         assert_eq!(complexity(commented.as_bytes()), 4);
         assert_eq!(complexity(b"a\nb\n"), 0);
+    }
+
+    #[test]
+    fn longest_function_spans_its_lines() {
+        let rust = "fn a() {}\n\nfn b() {\n    c();\n}\n";
+        let elixir =
+            "defmodule A do\n  def a(x) when x > 0 do\n    x\n  end\n\n  def a(_), do: 0\nend\n";
+        assert_eq!(
+            longest_function(Path::new("a.rs"), rust.as_bytes()),
+            Some(3)
+        );
+        assert_eq!(
+            longest_function(Path::new("a.ex"), elixir.as_bytes()),
+            Some(3)
+        );
+        assert_eq!(longest_function(Path::new("a.md"), b"# fn a() {}\n"), None);
     }
 
     #[test]

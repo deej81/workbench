@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS, METRICS};
+use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS};
 use crate::dupes::{self, Group};
 use crate::stats::Summary;
 
@@ -48,9 +48,10 @@ pub fn report(report: &Report) -> String {
         let _ = writeln!(text, "\n## {}", section.name);
         let first = section.points.iter().flatten().next();
         let now = section.points.last().and_then(Option::as_ref);
-        for metric in &METRICS {
+        for metric in section.metrics() {
             let value = |s: Option<&Summary>| {
-                s.map_or("0".to_string(), |s| format_value((metric.value)(s)))
+                s.and_then(metric.value)
+                    .map_or("0".to_string(), format_value)
             };
             let label = metric.text_label;
             let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
