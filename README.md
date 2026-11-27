@@ -103,9 +103,15 @@ Metrics will be stored in a local SQLite database (`.workbench/metrics.db`, giti
 - Results are cached per file version (git blob), so each commit only analyses the files it changed.
 - Each metric has a version number. When workbench adds or changes a metric, the missing or outdated values are recomputed.
 
-### Per-repo plugins
+### File health
 
-Repos will be able to add their own metrics for concerns specific to them. For example, tracking the number of services over time, or making sure references to legacy code only ever go down.
+A file's health comes from measures, each with `warn` and `fail` limits in `.workbench/config.toml`. Function length and nesting depth are measured per function, and file length per file. A function's length is its own lines, leaving out functions nested in it, and functions that are mostly values don't count. Nesting is control flow from the syntax tree, not indentation, which also counts markup and continuation lines. The defaults, 40/80, 4/6 and 500/1000, flag the worst few percent of functions in the fixture repos.
+
+Built-in measures are declared like any other, as `workbench measure <name>` commands that workbench runs in-process. A repo adds its own the same way: a command given a file's path that prints a whole number, such as a count of a pattern it's phasing out. Past versions are measured from temporary copies, with the real path in `WORKBENCH_PATH`, so a command's output must depend only on the file's contents. That's what lets results be cached per blob and command.
+
+Each file version scores from 1 to 10: 10, less 2 points for every warn-to-fail span a value is past `warn`, summed over measures and functions. From the scores over time, workbench shows the files getting worse fastest, the score change a diff causes, a repo-wide score weighted by lines, and each file's score history.
+
+`check` fails when a diff takes code over `fail`, or makes code already over it worse, and warns the same way for `warn`. Code over a limit that the diff didn't touch isn't reported.
 
 ### Findings
 
