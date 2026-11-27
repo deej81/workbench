@@ -107,6 +107,12 @@ impl History {
         &self.changes
     }
 
+    /// The health of `path` as of the last commit read, `None` if it wasn't
+    /// there.
+    pub fn health(&self, path: &Path) -> Option<&Rc<Health>> {
+        self.versions.get(path)?.last()?.health.as_ref()
+    }
+
     /// Every path's versions in the commits read so far, oldest first.
     pub fn into_versions(self) -> HashMap<PathBuf, Vec<Version>> {
         self.versions

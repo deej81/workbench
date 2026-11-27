@@ -4,12 +4,15 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use super::scores::{self, Cause, MIN_SCORE_CHANGE};
 use super::{
-    format_value, FileReport, Hotspot, PluginFailure, Report, SHOWN_FINDINGS, SHOWN_PLUGIN_ERRORS,
+    format_score, format_value, FileReport, Hotspot, PluginFailure, Report, SHOWN_FINDINGS,
+    SHOWN_PLUGIN_ERRORS,
 };
 use crate::config;
 use crate::dupes::Group;
 use crate::files::Measures;
+use crate::health::Health;
 use crate::history::{Commit, Version};
 use crate::layout;
 
@@ -127,6 +130,12 @@ fn render(report: &Report, links: &Links) -> String {
             hotspots_panel(&hotspots, report.hotspot_config, links),
         ),
         (
+            "trends",
+            "Getting worse",
+            report.getting_worse.len(),
+            trends_panel(report, links),
+        ),
+        (
             "duplication",
             "Duplication",
             report.groups.len(),
@@ -222,6 +231,21 @@ fn metrics_panel(report: &Report) -> String {
                 .collect();
             html.push_str(&chart(commits, &points));
             html.push_str("</div>\n");
+        }
+        let mut series = |title: &str, values: Vec<Option<f64>>| {
+            if values.iter().all(Option::is_none) {
+                return;
+            }
+            let _ = writeln!(html, "<div><h3>{}</h3>", escape(title));
+            let points: Vec<(i64, Option<f64>)> =
+                commits.iter().map(|c| c.time).zip(values).collect();
+            html.push_str(&chart(commits, &points));
+            html.push_str("</div>\n");
+        };
+        series("Score, weighted by lines", section.scores.clone());
+        for (measure, totals) in &section.totals {
+            let values = totals.iter().map(|t| t.map(|t| t as f64)).collect();
+            series(&format!("{measure}, in all files"), values);
         }
         html.push_str("</div>\n");
     }
@@ -341,10 +365,33 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
             "Hotspot rank",
             format!("{rank} of {}", report.hotspots.len()),
         );
-        fact("Hotspot score", file.score().to_string());
+        fact(
+            "Hotspot score",
+            format_score(report.hotspots[rank - 1].score()),
+        );
+    }
+    let health = file.health();
+    if let Some(health) = health {
+        fact(
+            "Score",
+            health.score.map_or("Unscored".to_string(), format_score),
+        );
+    }
+    if let Some((version, lowest)) = file.lowest() {
+        let commit = &report.commits[version.commit];
+        fact(
+            "Lowest score",
+            format!(
+                "{} on {} ({})",
+                format_score(lowest),
+                commit.date,
+                &commit.id[..7]
+            ),
+        );
     }
     if file.committed() {
         fact("Peak lines", file.peak().to_string());
+        html.push_str(&over_limits_row(report, health));
         html.push_str("</table>\n<div class=\"charts\">\n");
         let measures: [(&str, Measure); 2] =
             [("Lines", |m| m.lines), ("Complexity", |m| m.complexity)];
@@ -352,10 +399,18 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
             let _ = writeln!(html, "<div><h3>{title}</h3>");
             html.push_str(&chart(
                 &report.commits,
-                &version_points(&report.commits, file.versions, measure),
+                &version_points(&report.commits, file.versions, |v| {
+                    v.measures.as_ref().map(|m| measure(m) as f64)
+                }),
             ));
             html.push_str("</div>\n");
         }
+        html.push_str("<div><h3>Score</h3>");
+        html.push_str(&chart(
+            &report.commits,
+            &version_points(&report.commits, file.versions, |v| v.health.as_ref()?.score),
+        ));
+        html.push_str("</div>\n");
         html.push_str("</div>\n");
     } else {
         fact("History", "Not committed yet".to_string());
@@ -434,22 +489,65 @@ fn hotspots_table<'a>(
     links: &Links,
 ) -> String {
     let mut html = format!(
-        "<h3>Hotspots (complexity × changes in the last {} days, since any rewrite, for files changed at least {} times)</h3>\n<table>\n",
+        "<h3>Hotspots (changes × points lost in the last {} days, since any rewrite, for files changed at least {} times)</h3>\n<table>\n",
         config.window_days, config.min_changes
     );
-    html.push_str("<tr><th>File</th><th class=\"num\">Complexity</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
+    html.push_str("<tr><th>File</th><th class=\"num\">Health</th><th class=\"num\">Changes</th><th class=\"num\">Score</th><th>Over limits</th></tr>\n");
     for hotspot in hotspots {
         let _ = writeln!(
             html,
-            "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+            "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td>{}</td></tr>",
             links.file(&hotspot.path, &escape(&hotspot.path.to_string_lossy())),
-            hotspot.complexity,
+            format_score(hotspot.health),
             hotspot.changes,
-            hotspot.score()
+            format_score(hotspot.score()),
+            causes(&hotspot.causes, false)
         );
     }
     html.push_str("</table>\n");
     html
+}
+
+fn trends_panel(report: &Report, links: &Links) -> String {
+    let days = report.hotspot_config.window_days;
+    let mut html = String::new();
+    for (title, trends, none) in [
+        ("Getting worse", &report.getting_worse, "fell"),
+        ("Getting better", &report.getting_better, "rose"),
+    ] {
+        let _ = writeln!(html, "<h3>{title} (last {days} days)</h3>");
+        if trends.is_empty() {
+            let _ = writeln!(
+                html,
+                "<p class=\"meta\">No code file's score {none} by {MIN_SCORE_CHANGE} or more.</p>"
+            );
+            continue;
+        }
+        html.push_str("<table>\n<tr><th>File</th><th class=\"num\">Change</th><th class=\"num\">Score</th><th class=\"num\">Commits</th><th>Moved by</th></tr>\n");
+        for trend in trends.iter().take(SHOWN_FINDINGS) {
+            let _ = writeln!(
+                html,
+                "<tr><td>{}</td><td class=\"num\">{:+.1}</td><td class=\"num\">{} → {}</td><td class=\"num\">{}</td><td>{}</td></tr>",
+                links.file(&trend.path, &escape(&trend.path.to_string_lossy())),
+                trend.change(),
+                format_score(trend.from),
+                format_score(trend.to),
+                trend.commits,
+                causes(&trend.causes, true)
+            );
+        }
+        html.push_str("</table>\n");
+        html.push_str(&shown_of(trends.len(), "files"));
+    }
+    html
+}
+
+fn causes(causes: &[Cause], changes: bool) -> String {
+    scores::describe(causes, changes)
+        .iter()
+        .map(|line| escape(line))
+        .collect::<Vec<_>>()
+        .join("<br>")
 }
 
 fn dupes_table<'a>(
@@ -516,12 +614,23 @@ fn dupes_table<'a>(
 
 /// Chart points for one of a file's measures, drawn as if it were plotted at every
 /// commit, but with points only either side of each change to keep pages small.
+/// The readings costing a file points now, as a fact row, if any are.
+fn over_limits_row(report: &Report, health: Option<&Health>) -> String {
+    let Some(health) = health else {
+        return String::new();
+    };
+    let causes = causes(&report.over_limits(health), false);
+    if causes.is_empty() {
+        return String::new();
+    }
+    format!("<tr><th>Over limits</th><td>{causes}</td></tr>\n")
+}
+
 fn version_points(
     commits: &[Commit],
     versions: &[Version],
-    measure: Measure,
+    value: impl Fn(&Version) -> Option<f64>,
 ) -> Vec<(i64, Option<f64>)> {
-    let value = |v: &Version| v.measures.as_ref().map(|m| measure(m) as f64);
     let mut points = Vec::new();
     let mut previous: Option<&Version> = None;
     for version in versions {

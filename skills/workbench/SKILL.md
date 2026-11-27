@@ -48,9 +48,10 @@ They don't fail the check.
 
 ## When asked what to refactor
 
-Run `workbench report --text`. Under Metrics it gives file length and complexity trends for the whole repo and for each language. Under Findings it lists:
+Run `workbench report --text`. Under Metrics it gives file length, complexity and health score trends for the whole repo and for each language. Under Findings it lists:
 
-- **Hotspots:** code files ranked by complexity × changes in the last 90 days, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Complex files that keep changing are where refactoring pays off most.
+- **Hotspots:** code files ranked by changes in the last 90 days × points lost from their health score, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that cost it points. Files that are hard to work with and keep changing are where refactoring pays off most.
+- **Getting worse:** code files whose score fell by 0.5 or more over those 90 days, with the readings that moved it.
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
 
@@ -80,7 +81,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 - Read the repo's CLAUDE.md and architecture docs. Project rules can make a long file deliberate, like one process that owns every write to a resource.
 - Check whether it was already split: sibling files next to it mean the work may be done or underway.
-- Run `workbench file <path>`. Its history and peak size separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
+- Run `workbench file <path>`. Its history, peak size and score trend separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
 - Run `workbench measure function-lines <path>` to see which functions make it long, one per line as `name start-end lines`. Lines are a function's own, leaving out functions nested in it. `nesting-depth` gives each function's control-flow nesting the same way, and `file-lines` the file's length.
 
 ## Skipping paths

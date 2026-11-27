@@ -1,0 +1,402 @@
+// What moved file scores. A score is always shown beside the readings that
+// moved it, as a number alone doesn't say what to fix.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use crate::config::Measure;
+use crate::health::{self, Health, Values};
+use crate::history::Version;
+use crate::language;
+
+/// Readings shown beside each score, to keep reports short.
+pub const SHOWN_CAUSES: usize = 3;
+/// Files whose score moved less than this over the window aren't listed as
+/// getting worse or better.
+pub const MIN_SCORE_CHANGE: f64 = 0.5;
+
+/// A reading that moved a score.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cause {
+    pub measure: Rc<str>,
+    /// The function, `None` for a value of the whole file.
+    pub function: Option<String>,
+    /// `None` where the reading is new, or where only its value now matters.
+    pub from: Option<usize>,
+    /// `None` where the reading is gone.
+    pub to: Option<usize>,
+    /// Points it costs the score, or for a change, how many more than before.
+    pub cost: f64,
+}
+
+/// A file's score at the start of the hotspot window and now.
+pub struct Trend {
+    pub path: PathBuf,
+    pub from: f64,
+    pub to: f64,
+    /// Commits in the window that changed it.
+    pub commits: usize,
+    /// Those that moved its score the same way it moved overall.
+    pub causes: Vec<Cause>,
+}
+
+impl Trend {
+    /// Between the scores as shown, to one decimal, so it adds up for readers.
+    pub fn change(&self) -> f64 {
+        // In whole tenths first, so a change of 0.5 isn't 0.49999.
+        let tenths = |score: f64| (score * 10.0).round();
+        (tenths(self.to) - tenths(self.from)) / 10.0
+    }
+}
+
+/// The readings costing `health` points, most first.
+pub fn over_limits(health: &Health, measures: &BTreeMap<String, Measure>) -> Vec<Cause> {
+    let mut causes: Vec<Cause> = costs(health, measures)
+        .into_iter()
+        .filter(|(_, (_, cost))| *cost > 0.0)
+        .map(|((measure, function), (value, cost))| Cause {
+            measure,
+            function,
+            from: None,
+            to: Some(value),
+            cost,
+        })
+        .collect();
+    sort(&mut causes);
+    causes
+}
+
+/// The readings whose cost changed from `before` to `after`, those that moved
+/// the score most first.
+fn moved(before: &Health, after: &Health, measures: &BTreeMap<String, Measure>) -> Vec<Cause> {
+    let before = costs(before, measures);
+    let after = costs(after, measures);
+    let keys: BTreeSet<&Key> = before.keys().chain(after.keys()).collect();
+    let mut causes: Vec<Cause> = keys
+        .into_iter()
+        .filter_map(|key| {
+            let (from, from_cost) = before.get(key).map_or((None, 0.0), |(v, c)| (Some(*v), *c));
+            let (to, to_cost) = after.get(key).map_or((None, 0.0), |(v, c)| (Some(*v), *c));
+            let cost = to_cost - from_cost;
+            (cost != 0.0).then(|| Cause {
+                measure: key.0.clone(),
+                function: key.1.clone(),
+                from,
+                to,
+                cost,
+            })
+        })
+        .collect();
+    causes.sort_by(|a, b| {
+        b.cost
+            .abs()
+            .total_cmp(&a.cost.abs())
+            .then_with(|| (&a.measure, &a.function).cmp(&(&b.measure, &b.function)))
+    });
+    causes
+}
+
+fn sort(causes: &mut [Cause]) {
+    causes.sort_by(|a, b| {
+        b.cost
+            .total_cmp(&a.cost)
+            .then_with(|| (&a.measure, &a.function).cmp(&(&b.measure, &b.function)))
+    });
+}
+
+type Key = (Rc<str>, Option<String>);
+
+/// Each reading's value and its cost to the score, by measure and function.
+fn costs(health: &Health, measures: &BTreeMap<String, Measure>) -> BTreeMap<Key, (usize, f64)> {
+    let mut costs: BTreeMap<Key, (usize, f64)> = BTreeMap::new();
+    for reading in &health.readings {
+        let Some(measure) = measures.get(&*reading.measure) else {
+            continue;
+        };
+        let mut add = |function: Option<String>, value: usize| {
+            let cost = health::cost(measure, value);
+            let entry = costs
+                .entry((reading.measure.clone(), function))
+                .or_insert((value, cost));
+            // Functions sharing a name, like Elixir clauses, are matched across
+            // versions by name, so the worst stands for them all.
+            if cost > entry.1 {
+                *entry = (value, cost);
+            }
+        };
+        match &reading.values {
+            Values::File(value) => add(None, *value),
+            Values::Functions(functions) => {
+                for function in functions {
+                    let name = function
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| format!("(line {})", function.lines.start()));
+                    add(Some(name), function.value);
+                }
+            }
+        }
+    }
+    costs
+}
+
+/// Code files at HEAD whose score moved over the window, from the start of
+/// the window, or from when the file was added within it, to now. Versions
+/// left unscored by a failing plugin give way to the nearest scored one.
+pub fn trends(
+    versions: &HashMap<PathBuf, Vec<Version>>,
+    first_in_window: usize,
+    measures: &BTreeMap<String, Measure>,
+) -> Vec<Trend> {
+    let scored = |v: &&Version| v.health.as_ref().is_some_and(|h| h.score.is_some());
+    let mut trends: Vec<Trend> = versions
+        .iter()
+        .filter(|(path, _)| language::for_path(path).is_some_and(|l| l.is_code()))
+        .filter(|(_, versions)| versions.last().is_some_and(|v| v.measures.is_some()))
+        .filter_map(|(path, versions)| {
+            let (before, within) =
+                versions.split_at(versions.partition_point(|v| v.commit < first_in_window));
+            let start = before
+                .iter()
+                .rev()
+                .find(scored)
+                .or_else(|| within.iter().find(scored))?;
+            let end = within.iter().rev().find(scored)?;
+            if std::ptr::eq(start, end) {
+                return None;
+            }
+            let (start, end) = (start.health.as_ref()?, end.health.as_ref()?);
+            let (from, to) = (start.score?, end.score?);
+            let causes = moved(start, end, measures)
+                .into_iter()
+                .filter(|cause| cause.cost.signum() == -(to - from).signum())
+                .collect();
+            Some(Trend {
+                path: path.clone(),
+                from,
+                to,
+                commits: within.iter().filter(|v| v.measures.is_some()).count(),
+                causes,
+            })
+        })
+        .collect();
+    trends.sort_by(|a, b| a.path.cmp(&b.path));
+    trends
+}
+
+/// The causes grouped by measure, a line each, like
+/// `function_lines: gather 82 → 124, render new → 60` as `changes`, or
+/// `function_lines: gather 124, render 60` as values now.
+pub fn describe(causes: &[Cause], changes: bool) -> Vec<String> {
+    let mut lines: Vec<(&str, String)> = Vec::new();
+    for cause in causes.iter().take(SHOWN_CAUSES) {
+        let value = |value: Option<usize>, missing: &str| {
+            value.map_or(missing.to_string(), |v| v.to_string())
+        };
+        let mut part = cause.function.clone().map_or(String::new(), |f| f + " ");
+        if changes {
+            let _ = write!(part, "{} → ", value(cause.from, "new"));
+        }
+        part.push_str(&value(cause.to, "gone"));
+        match lines
+            .iter_mut()
+            .find(|(measure, _)| *measure == &*cause.measure)
+        {
+            Some((_, line)) => {
+                line.push_str(", ");
+                line.push_str(&part);
+            }
+            None => lines.push((&cause.measure, part)),
+        }
+    }
+    lines
+        .into_iter()
+        .map(|(measure, parts)| format!("{measure}: {parts}"))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Command;
+    use crate::files::Measures;
+    use crate::health::{FunctionValue, Reading};
+
+    fn measures() -> BTreeMap<String, Measure> {
+        let measure = |command: &'static str, warn, fail| Measure {
+            about: String::new(),
+            command: Command::BuiltIn(command),
+            paths: Vec::new(),
+            warn,
+            fail,
+        };
+        BTreeMap::from([
+            ("file_lines".to_string(), measure("file-lines", 500, 1000)),
+            (
+                "function_lines".to_string(),
+                measure("function-lines", 40, 80),
+            ),
+        ])
+    }
+
+    /// A version at `commit` with `functions` as (name, lines), scored
+    /// `score`, or deleted where `file_lines` is `None`.
+    fn version(
+        commit: usize,
+        score: Option<f64>,
+        file_lines: Option<usize>,
+        functions: &[(Option<&str>, usize)],
+    ) -> Version {
+        let functions = functions
+            .iter()
+            .enumerate()
+            .map(|(i, &(name, value))| FunctionValue {
+                name: name.map(str::to_string),
+                lines: i + 1..=i + 1,
+                value,
+            })
+            .collect();
+        Version {
+            commit,
+            measures: file_lines.map(|lines| Measures {
+                lines,
+                complexity: 0,
+                longest_function: None,
+                nesting: None,
+            }),
+            health: file_lines.map(|lines| {
+                Rc::new(Health {
+                    score,
+                    readings: vec![
+                        Reading {
+                            measure: "file_lines".into(),
+                            values: Values::File(lines),
+                        },
+                        Reading {
+                            measure: "function_lines".into(),
+                            values: Values::Functions(functions),
+                        },
+                    ],
+                    errors: Vec::new(),
+                })
+            }),
+        }
+    }
+
+    fn trends_of(versions: Vec<(&str, Vec<Version>)>, first_in_window: usize) -> Vec<Trend> {
+        let versions = versions
+            .into_iter()
+            .map(|(path, versions)| (PathBuf::from(path), versions))
+            .collect();
+        trends(&versions, first_in_window, &measures())
+    }
+
+    #[test]
+    fn a_trend_runs_from_the_start_of_the_window_to_now() {
+        let trends = trends_of(
+            vec![(
+                "a.rs",
+                vec![
+                    version(0, Some(9.9), Some(100), &[(Some("gather"), 40)]),
+                    version(1, Some(9.0), Some(100), &[(Some("gather"), 60)]),
+                    version(3, Some(7.0), Some(100), &[(Some("gather"), 80)]),
+                    version(4, Some(6.0), Some(600), &[(Some("gather"), 70), (None, 60)]),
+                ],
+            )],
+            2,
+        );
+
+        assert_eq!(trends.len(), 1);
+        let trend = &trends[0];
+        assert_eq!((trend.from, trend.to, trend.commits), (9.0, 6.0, 2));
+        assert_eq!(trend.change(), -3.0);
+        assert_eq!(
+            describe(&trend.causes, true),
+            [
+                "function_lines: (line 2) new → 60, gather 60 → 70",
+                "file_lines: 100 → 600"
+            ]
+        );
+    }
+
+    #[test]
+    fn unscored_ends_give_way_to_the_nearest_scored_versions() {
+        let trends = trends_of(
+            vec![(
+                "a.rs",
+                vec![
+                    version(0, Some(9.0), Some(100), &[]),
+                    version(1, None, Some(100), &[]),
+                    version(2, Some(8.0), Some(100), &[]),
+                    version(3, None, Some(100), &[]),
+                ],
+            )],
+            2,
+        );
+
+        assert_eq!((trends[0].from, trends[0].to), (9.0, 8.0));
+    }
+
+    #[test]
+    fn a_file_added_in_the_window_starts_from_its_first_version() {
+        let trends = trends_of(
+            vec![(
+                "a.rs",
+                vec![
+                    version(3, Some(10.0), Some(100), &[]),
+                    version(4, Some(8.5), Some(100), &[]),
+                ],
+            )],
+            2,
+        );
+
+        assert_eq!(
+            (trends[0].from, trends[0].to, trends[0].commits),
+            (10.0, 8.5, 2)
+        );
+    }
+
+    #[test]
+    fn files_gone_unchanged_or_not_code_have_no_trend() {
+        let trends = trends_of(
+            vec![
+                (
+                    "deleted.rs",
+                    vec![
+                        version(0, Some(9.0), Some(100), &[]),
+                        version(3, None, None, &[]),
+                    ],
+                ),
+                ("unchanged.rs", vec![version(0, Some(9.0), Some(100), &[])]),
+                (
+                    "README.md",
+                    vec![
+                        version(0, Some(9.0), Some(100), &[]),
+                        version(3, Some(5.0), Some(900), &[]),
+                    ],
+                ),
+            ],
+            2,
+        );
+
+        assert!(trends.is_empty());
+    }
+
+    #[test]
+    fn over_limits_lists_what_costs_points_now() {
+        let version = version(
+            0,
+            Some(5.0),
+            Some(750),
+            &[(Some("small"), 40), (Some("gather"), 100), (None, 60)],
+        );
+        let causes = over_limits(version.health.as_ref().unwrap(), &measures());
+
+        assert_eq!(
+            describe(&causes, false),
+            ["function_lines: gather 100, (line 3) 60", "file_lines: 750"]
+        );
+    }
+}

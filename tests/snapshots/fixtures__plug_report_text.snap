@@ -16,6 +16,7 @@ longest function  3 → 97
 median complexity 1.5 → 177
 mean complexity   6 → 376.7
 max complexity    28 → 3062
+score             10.0 → 8.7
 
 ### Elixir
 files             5 → 77
@@ -26,6 +27,7 @@ longest function  3 → 97
 median complexity 3 → 258
 mean complexity   7.2 → 458.3
 max complexity    28 → 3062
+score             10.0 → 8.7
 
 ### Markdown
 files             1 → 4
@@ -35,15 +37,20 @@ max lines         3 → 600
 median complexity 0 → 116
 mean complexity   0 → 108.5
 max complexity    0 → 197
+score             10.0 → 9.8
 
 ## Findings
 
-### Hotspots: complexity × changes in the last 90 days, for files changed at least 3 times
-  score  complexity  changes  path
-  11780        2945        4  test/plug/conn_test.exs
-   9186        3062        3  lib/plug/conn.ex
-   4028        1007        4  lib/plug/static.ex
-   2283         761        3  lib/plug/conn/query.ex
+### Hotspots: changes × points lost in the last 90 days, for files changed at least 3 times
+  score  health  changes  path
+   18.6     3.8        3  lib/plug/conn.ex
+                          file_lines: 2051
+   18.2     5.5        4  test/plug/conn_test.exs
+                          file_lines: 1635
+    0.2     9.9        4  lib/plug/static.ex
+                          file_lines: 513
+    0.2     9.9        3  lib/plug/conn/query.ex
+                          file_lines: 515
 
 ### Duplicated code: lines × copies
 - 11 × 2: lib/plug/conn.ex:862-872,1047-1057

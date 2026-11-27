@@ -7,7 +7,7 @@ Workbench is a Rust CLI that runs in a git repo and generates code quality metri
 Early. What works today:
 
 - File length and complexity stats (median, mean, max), overall and per language. Complexity is total indentation, in levels of the file's own indent width
-- Hotspots: complexity × changes in the last 90 days, restarting the count after a file is rewritten, for files changed at least 3 times
+- Hotspots: changes in the last 90 days × points lost from the file's health score, restarting the count after a file is rewritten, for files changed at least 3 times, and the files whose score fell most over those days
 - Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir
 - Sibling layout: features built alike, like several games, that keep the same kind of file in different places
 - An HTML report with a Metrics tab charting these over the repo's git history, a section per language, and a tab for each kind of finding
@@ -120,7 +120,7 @@ Each file version scores from 1 to 10: 10, less 2 points for every warn-to-fail 
 Workbench reports two things: metrics, which it measures and charts over time, and findings, which are places worth a look. A finding is a prompt, not a verdict; some turn out to be deliberate.
 
 - **Sibling layout.** `workbench layout` finds features built the same way, like three games, from their paths alone. A feature's name at the start of a path component, as in `live/countdown_live.ex`, gives the file a role, `live/{}_live.ex`. Names sharing many roles are grouped as siblings, merging the most alike first so a feature resembling one sibling isn't chained on. It reports roles most siblings have and some lack, and one kind of file, like `components.ex`, in a different place per sibling. Only text files count, a kind of file needs the feature's name in its own name or directory, and a group needs three siblings, since two can't outvote each other.
-- **Hotspots.** Rank code by complexity × change frequency. Complex code that keeps changing is where refactoring pays off first.
+- **Hotspots.** Rank code by change frequency × points lost from its health score, showing the readings over limits that lost them. Code that's hard to work with and keeps changing is where refactoring pays off first. Files that have lost nothing drop out, however big they are.
 - **Data clumps.** Find groups of parameters that keep appearing together across functions, like `(start, end, tz)`. These usually want to become a type.
 - **Stale feature flags.** Find flags and config switches that have had the same value for a long time. The branch that never runs is effectively dead code.
 - **Dead code.** Find code that nothing references.

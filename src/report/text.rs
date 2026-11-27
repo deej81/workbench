@@ -1,13 +1,18 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{format_value, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS, TOP_FINDINGS};
+use super::{
+    format_score, format_value, scores, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS,
+    TOP_FINDINGS,
+};
 use crate::dupes::{self, Group};
 use crate::layout;
 use crate::stats::Summary;
 
 // Enough to see the pattern and where to start; the HTML report lists them all.
 const MAX_FILES_PER_GROUP: usize = 5;
+// Enough to see which way a file is going; the HTML report charts them all.
+const TREND_SCORES: usize = 8;
 
 /// The report as compact plain text, for agents to read in few tokens.
 pub fn report(report: &Report) -> String {
@@ -35,6 +40,16 @@ pub fn report(report: &Report) -> String {
             let label = metric.text_label;
             let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
         }
+        if let Some((first, now)) = ends(&section.scores) {
+            let now = now.map_or("unscored".to_string(), format_score);
+            let _ = writeln!(text, "{:<18}{} → {now}", "score", format_score(first));
+        }
+        for (measure, totals) in &section.totals {
+            if let Some((first, now)) = ends(totals) {
+                let now = now.map_or("unknown".to_string(), |n| n.to_string());
+                let _ = writeln!(text, "{measure:<18}{first} → {now}");
+            }
+        }
     }
 
     text.push_str("\n## Findings\n");
@@ -42,22 +57,54 @@ pub fn report(report: &Report) -> String {
     if !hotspots.is_empty() {
         let _ = writeln!(
             text,
-            "\n### Hotspots: complexity × changes in the last {} days, for files changed at least {} times\n  score  complexity  changes  path",
+            "\n### Hotspots: changes × points lost in the last {} days, for files changed at least {} times\n  score  health  changes  path",
             report.hotspot_config.window_days,
             report.hotspot_config.min_changes
         );
         for hotspot in hotspots.iter().take(TOP_FINDINGS) {
             let _ = writeln!(
                 text,
-                "{:>7}{:>12}{:>9}  {}",
-                hotspot.score(),
-                hotspot.complexity,
+                "{:>7}{:>8}{:>9}  {}",
+                format_score(hotspot.score()),
+                format_score(hotspot.health),
                 hotspot.changes,
                 hotspot.path.display()
             );
+            for line in scores::describe(&hotspot.causes, false) {
+                let _ = writeln!(text, "{:26}{line}", "");
+            }
         }
         if hotspots.len() > TOP_FINDINGS {
             let _ = writeln!(text, "{TOP_FINDINGS} of {} hotspots", hotspots.len());
+        }
+    }
+    if !report.getting_worse.is_empty() {
+        let _ = writeln!(
+            text,
+            "\n### Getting worse (last {} days)",
+            report.hotspot_config.window_days
+        );
+        for trend in report.getting_worse.iter().take(TOP_FINDINGS) {
+            let plural = if trend.commits == 1 { "" } else { "s" };
+            let _ = writeln!(
+                text,
+                "{:>6}  {}  {} → {}  in {} commit{plural}",
+                format!("{:.1}", trend.change()),
+                trend.path.display(),
+                format_score(trend.from),
+                format_score(trend.to),
+                trend.commits
+            );
+            for line in scores::describe(&trend.causes, true) {
+                let _ = writeln!(text, "{:8}{line}", "");
+            }
+        }
+        if report.getting_worse.len() > TOP_FINDINGS {
+            let _ = writeln!(
+                text,
+                "{TOP_FINDINGS} of {} files getting worse",
+                report.getting_worse.len()
+            );
         }
     }
     let groups_cut = (report.groups.len() > TOP_FINDINGS).then(|| {
@@ -132,8 +179,50 @@ pub fn file(report: &Report, file: &FileReport) -> String {
             text,
             "hotspot     #{rank} of {}, score {}",
             report.hotspots.len(),
-            file.score()
+            format_score(report.hotspots[rank - 1].score())
         );
+    }
+    if let Some(health) = file.health() {
+        let now = health.score.map_or("unscored".to_string(), format_score);
+        match file.lowest() {
+            Some((version, lowest)) => {
+                let commit = &report.commits[version.commit];
+                let _ = writeln!(
+                    text,
+                    "score       {now}, lowest {} on {} ({})",
+                    format_score(lowest),
+                    commit.date,
+                    &commit.id[..7]
+                );
+            }
+            None => {
+                let _ = writeln!(text, "score       {now}");
+            }
+        }
+        // As shown, so a run of scores that only differ past the decimal is one.
+        let mut trend: Vec<String> = file
+            .scores()
+            .map(|(_, score)| format_score(score))
+            .collect();
+        trend.dedup();
+        let shown = &trend[trend.len().saturating_sub(TREND_SCORES)..];
+        let cut = if trend.len() > TREND_SCORES {
+            "… "
+        } else {
+            ""
+        };
+        let versions = file.scores().count();
+        let plural = if versions == 1 { "" } else { "s" };
+        let _ = writeln!(
+            text,
+            "trend       {cut}{} over {versions} scored version{plural}",
+            shown.join(" → ")
+        );
+        let mut label = "over limits";
+        for line in scores::describe(&report.over_limits(health), false) {
+            let _ = writeln!(text, "{label:<12}{line}");
+            label = "";
+        }
     }
     if let Some(first) = file.versions.first() {
         let _ = writeln!(
@@ -226,4 +315,10 @@ fn plugin_errors(text: &mut String, failures: &[PluginFailure]) {
     if failures.len() > SHOWN_PLUGIN_ERRORS {
         let _ = writeln!(text, "+{} more", failures.len() - SHOWN_PLUGIN_ERRORS);
     }
+}
+
+/// The first value, and the last, which is `None` where it's unknown now.
+fn ends<T: Copy>(values: &[Option<T>]) -> Option<(T, Option<T>)> {
+    let first = values.iter().flatten().next()?;
+    Some((*first, values.last().copied().flatten()))
 }

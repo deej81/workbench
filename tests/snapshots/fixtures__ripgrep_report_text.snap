@@ -16,6 +16,7 @@ longest function  33 → 202
 median complexity 0 → 40.5
 mean complexity   10.6 → 436.5
 max complexity    84 → 7545
+score             10.0 → 5.6
 
 ### Rust
 files             1 → 105
@@ -26,6 +27,7 @@ longest function  33 → 202
 median complexity 84 → 252
 mean complexity   84 → 772.5
 max complexity    84 → 7545
+score             10.0 → 5.0
 
 ### Markdown
 files             1 → 22
@@ -35,6 +37,7 @@ max lines         63 → 1971
 median complexity 0 → 0
 mean complexity   0 → 48.4
 max complexity    0 → 685
+score             10.0 → 6.9
 
 ### Shell
 files             4 → 3
@@ -44,17 +47,44 @@ max lines         60 → 713
 median complexity 48.5 → 118
 mean complexity   49.8 → 284.7
 max complexity    88 → 736
+score             10.0 → 9.3
 
 ## Findings
 
-### Hotspots: complexity × changes in the last 90 days, for files changed at least 3 times
-  score  complexity  changes  path
-  61074        6786        9  crates/core/flags/defs.rs
-  27695        5539        5  crates/ignore/src/walk.rs
-  22635        7545        3  crates/printer/src/standard.rs
-  21126        3521        6  crates/core/flags/hiargs.rs
-  19565        3913        5  crates/globset/src/glob.rs
-5 of 15 hotspots
+### Hotspots: changes × points lost in the last 90 days, for files changed at least 3 times
+  score  health  changes  path
+   81.0     1.0        9  crates/core/flags/defs.rs
+                          file_lines: 8153
+                          function_lines: test_in_in0 105, test_context 92
+   54.0     1.0        6  crates/core/flags/hiargs.rs
+                          function_lines: from_low_args 202, matcher_rust 54
+                          file_lines: 1658
+   50.0     2.9        7  crates/globset/src/lib.rs
+                          file_lines: 1462
+                          function_lines: new 106
+   45.1     4.4        8  tests/regression.rs
+                          file_lines: 1910
+   45.0     1.0        5  crates/globset/src/glob.rs
+                          file_lines: 1936
+                          function_lines: tokens_to_regex 102, parse_class 89
+5 of 13 hotspots
+
+### Getting worse (last 90 days)
+  -1.2  crates/globset/src/lib.rs  4.1 → 2.9  in 7 commits
+        function_lines: new 93 → 106
+        file_lines: 1307 → 1462
+  -1.2  crates/searcher/src/lines.rs  9.8 → 8.7  in 1 commit
+        nesting_depth: line_step_advance_to_matches_new new → 5
+        file_lines: 466 → 538
+  -1.2  crates/searcher/src/searcher/mod.rs  6.9 → 5.7  in 2 commits
+        function_lines: search_file_maybe_path 37 → 51, search_reader_impl new → 45
+        file_lines: 1088 → 1155
+  -1.0  crates/ignore/src/gitignore.rs  6.5 → 5.5  in 9 commits
+        file_lines: 885 → 1091
+        function_lines: add_line 79 → 82
+  -0.9  crates/cli/src/decompress.rs  9.9 → 9.0  in 3 commits
+        file_lines: 532 → 739
+5 of 9 files getting worse
 
 ### Duplicated code: lines × copies
 - 18 × 2: crates/printer/src/standard.rs:606-623, crates/printer/src/summary.rs:460-477
