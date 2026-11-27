@@ -160,10 +160,10 @@ warn    = 0
 fail    = 0
 ```
 
-- The command runs with `sh -c` from the repo root. Past versions of a file aren't on disk, so workbench writes each to a temporary copy with the same name, and passes it both on stdin and as `$1`. The real path, relative to the repo root, is in `WORKBENCH_PATH`. One-liners read stdin; a longer measure is easier as a script given the copy, like `command = '.workbench/measures/service_locator.sh "$1"'`.
-- Workbench measures each version of a file once and reuses the result, until the command or a script it names changes, so the number must depend only on the file's contents and path.
+- The command runs with `sh -c` from the repo root. Past versions of a file aren't on disk, so workbench writes each to a temporary copy with the same name, and passes it both on stdin and as `$1`. The real path, relative to the repo root, is in `WORKBENCH_PATH`. One-liners read stdin. A longer measure is easier as a script given the copy, like `command = '.workbench/measures/service_locator.sh "$1"'`. Plugin scripts live in `.workbench/measures/`.
+- Workbench measures each version of a file once and reuses the result, until the command or a file in `.workbench/measures/` changes, so the number must depend only on the file's contents and path.
 - Printing anything but one whole number, exiting non-zero, or taking over 10 seconds is an error naming the measure and the file, never a silent 0. `grep -c` exits 1 when it finds nothing, hence the `|| true` above.
-- Plugins run code from the repo, so workbench skips them, naming each, until you've reviewed them and run `workbench trust`. Changing a command, or a script it names, needs trusting again. Trust is recorded outside the repo, in `$XDG_STATE_HOME/workbench/trusted` (`~/.local/state` by default), so a repo can't trust itself.
+- Plugins run code from the repo, so workbench skips them, naming each, until you've reviewed them and run `workbench trust`. `workbench trust` shows each command and the files it covers: those the command names, and everything in `.workbench/measures/`, since one script can call another. Changing any of them needs trusting again. Trust is recorded outside the repo, in `$XDG_STATE_HOME/workbench/trusted` (`~/.local/state` by default), so a repo can't trust itself.
 
 Other settings are still constants in `src/config.rs`, and will move into the config file. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
 

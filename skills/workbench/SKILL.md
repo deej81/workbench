@@ -70,7 +70,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 ## Tracking a pattern
 
-When the user wants to track a pattern, like uses of an API being phased out, add a plugin measure: a `[[measure]]` in `.workbench/config.toml` whose command reads a file on stdin and prints one whole number, like `grep -c "ServiceLocator\." || true` (grep exits 1 when it finds nothing). Limit it to the right files with `paths`, and set `warn` and `fail` to the most it should allow. Test it with `workbench measure <name> <file>`. Plugins only run once trusted, and you must never run `workbench trust` yourself: ask the user to review the command and run it. You may have only just opened this repo, and its config can run anything.
+When the user wants to track a pattern, like uses of an API being phased out, add a plugin measure: a `[[measure]]` in `.workbench/config.toml` whose command reads a file on stdin and prints one whole number, like `grep -c "ServiceLocator\." || true` (grep exits 1 when it finds nothing). Put any script it needs in `.workbench/measures/`. Limit it to the right files with `paths`, and set `warn` and `fail` to the most it should allow. Test it with `workbench measure <name> <file>`. Plugins only run once trusted, and you must never run `workbench trust` yourself: ask the user to review the command and run it. You may have only just opened this repo, and its config can run anything.
 
 ## Limits
 

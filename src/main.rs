@@ -70,7 +70,8 @@ workbench report [--out PATH | --text]: write an HTML report of metrics over git
 workbench trust: trust this repo's plugin measures to run, once reviewed
 
 Plugin measures run commands from .workbench/config.toml, so they're skipped
-until trusted. Changing a command or a script it names needs trusting again.
+until trusted. Changing a command, a file it names or anything in
+.workbench/measures/ needs trusting again.
 "
         }
         "version" => "workbench version: print the version and commit it was built from\n",
@@ -381,17 +382,26 @@ fn find_repo_root(start: &Path) -> Option<PathBuf> {
 }
 
 fn run_trust(root: &Path) -> ExitCode {
-    let trusted = config::measures(root).and_then(|measures| {
-        let names = plugins::Trust::load()?.trust(root, &measures)?;
-        Ok(names.into_iter().map(str::to_string).collect::<Vec<_>>())
-    });
-    match trusted {
-        Ok(names) if names.is_empty() => {
-            println!("No plugin measures needed trusting.");
-            ExitCode::SUCCESS
+    // Shows what's trusted as it's trusted, so the user sees what they agreed to.
+    let shown = config::measures(root).and_then(|measures| {
+        let trusted = plugins::Trust::load()?.trust(root, &measures)?;
+        if trusted.is_empty() {
+            return Ok("No plugin measures needed trusting.\n".to_string());
         }
-        Ok(names) => {
-            println!("Trusted {}.", names.join(", "));
+        let mut text = String::new();
+        for measure in &trusted {
+            text.push_str(&format!("{}: {}\n", measure.name, measure.command));
+            for file in &measure.files {
+                text.push_str(&format!("  covers {file}\n"));
+            }
+        }
+        let plural = if trusted.len() == 1 { "" } else { "s" };
+        text.push_str(&format!("Trusted {} measure{plural}.\n", trusted.len()));
+        Ok(text)
+    });
+    match shown {
+        Ok(text) => {
+            print!("{text}");
             ExitCode::SUCCESS
         }
         Err(err) => {

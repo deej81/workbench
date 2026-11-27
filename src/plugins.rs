@@ -207,7 +207,10 @@ impl Drop for Runner {
     }
 }
 
-/// The command, and the contents of each file it names, so that editing a
+/// Where a repo keeps its plugin scripts.
+pub const SCRIPTS: &str = ".workbench/measures";
+
+/// The command, and the contents of each file it covers, so that editing a
 /// script both re-measures and needs trusting again.
 fn command_hash(root: &Path, command: &str) -> io::Result<Hash> {
     let mut hasher = Sha256::new();
@@ -217,14 +220,56 @@ fn command_hash(root: &Path, command: &str) -> io::Result<Hash> {
         hasher.update(bytes);
     };
     add(command.as_bytes());
-    for word in command.split_whitespace() {
-        let file = root.join(word);
-        if file.is_file() {
-            add(word.as_bytes());
-            add(&fs::read(&file)?);
-        }
+    for file in covered(root, command)? {
+        add(file.as_bytes());
+        add(&fs::read(root.join(&file))?);
     }
     Ok(hasher.finalize().into())
+}
+
+/// The files a command's hash covers: those it names as a word, then every
+/// file under `SCRIPTS`, which catches scripts reached some other way, like
+/// from another script or by a quoted path.
+pub fn covered(root: &Path, command: &str) -> io::Result<Vec<String>> {
+    let mut files: Vec<String> = command
+        .split_whitespace()
+        .filter(|word| root.join(word).is_file())
+        .map(str::to_string)
+        .collect();
+    let mut scripts = Vec::new();
+    files_under(root, Path::new(SCRIPTS), &mut scripts)?;
+    scripts.sort();
+    for script in scripts {
+        if !files.contains(&script) {
+            files.push(script);
+        }
+    }
+    Ok(files)
+}
+
+fn files_under(root: &Path, dir: &Path, files: &mut Vec<String>) -> io::Result<()> {
+    let entries = match fs::read_dir(root.join(dir)) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err),
+    };
+    for entry in entries {
+        let path = dir.join(entry?.file_name());
+        let full = root.join(&path);
+        if full.is_dir() {
+            files_under(root, &path, files)?;
+        } else if full.is_file() {
+            files.push(path.to_string_lossy().into_owned());
+        }
+    }
+    Ok(())
+}
+
+/// A plugin measure just trusted, with the files its trust covers.
+pub struct Trusted<'a> {
+    pub name: &'a str,
+    pub command: &'a str,
+    pub files: Vec<String>,
 }
 
 /// The plugin commands the user has trusted, recorded outside any repo so a
@@ -274,19 +319,23 @@ impl Trust {
         Ok(untrusted)
     }
 
-    /// Trusts every plugin measure as it is now, returning the names of those
-    /// that weren't already.
+    /// Trusts every plugin measure as it is now, returning those that weren't
+    /// already.
     pub fn trust<'a>(
         &mut self,
         root: &Path,
         measures: &'a BTreeMap<String, Measure>,
-    ) -> io::Result<Vec<&'a str>> {
+    ) -> io::Result<Vec<Trusted<'a>>> {
         let mut added = Vec::new();
         let mut lines = String::new();
         for (name, command) in plugins(measures) {
             let key = trust_key(root, command_hash(root, command)?);
             if self.keys.insert(key) {
-                added.push(name);
+                added.push(Trusted {
+                    name,
+                    command,
+                    files: covered(root, command)?,
+                });
                 lines.push_str(&hex(&key));
                 lines.push('\n');
             }
@@ -571,7 +620,12 @@ mod tests {
             .run("m", command, Path::new("a.rs"), b"")
             .unwrap();
         let mut trust = Trust::load_from(trust_file.clone()).unwrap();
-        let added = trust.trust(&root, &measures).unwrap();
+        let added: Vec<_> = trust
+            .trust(&root, &measures)
+            .unwrap()
+            .into_iter()
+            .map(|trusted| trusted.name)
+            .collect();
         let rerun = run(&Runner::open(&root, trust).unwrap(), command, "a.rs", b"");
         fs::remove_dir_all(&root).unwrap();
 
@@ -580,6 +634,43 @@ mod tests {
         assert_eq!(skipped, None);
         assert_eq!(added, ["m0"]);
         assert_eq!(rerun, Ok(2));
+    }
+
+    #[test]
+    fn editing_any_script_in_the_measures_directory_needs_trusting_again() {
+        let root = repo("plugin-scripts");
+        let scripts = root.join(SCRIPTS);
+        fs::create_dir_all(scripts.join("lib")).unwrap();
+        fs::write(
+            scripts.join("count.sh"),
+            "sh .workbench/measures/lib/inner.sh\n",
+        )
+        .unwrap();
+        fs::write(scripts.join("lib/inner.sh"), "echo 1\n").unwrap();
+        // Quoted, so not a whole word naming the file.
+        let command = r#"sh "./.workbench/measures/count.sh""#;
+        let measures = measures(&[command]);
+        let trust_file = root.join(".state/trusted");
+        let trusted = Trust::load_from(trust_file.clone())
+            .unwrap()
+            .trust(&root, &measures)
+            .unwrap();
+        fs::write(scripts.join("lib/inner.sh"), "echo 2\n").unwrap();
+        let untrusted = Trust::load_from(trust_file)
+            .unwrap()
+            .untrusted(&root, &measures)
+            .unwrap()
+            .len();
+        fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(
+            trusted[0].files,
+            [
+                ".workbench/measures/count.sh",
+                ".workbench/measures/lib/inner.sh"
+            ]
+        );
+        assert_eq!(untrusted, 1);
     }
 
     #[test]
@@ -598,7 +689,12 @@ mod tests {
             },
         );
         let mut trust = Trust::load_from(trust_file.clone()).unwrap();
-        let added = trust.trust(&a, &measures).unwrap();
+        let added: Vec<_> = trust
+            .trust(&a, &measures)
+            .unwrap()
+            .into_iter()
+            .map(|trusted| trusted.name)
+            .collect();
         let trust = Trust::load_from(trust_file).unwrap();
         let in_a = trust.untrusted(&a, &measures).unwrap();
         let in_b = trust.untrusted(&b, &measures).unwrap();
