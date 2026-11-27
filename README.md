@@ -7,10 +7,13 @@ Workbench is a Rust CLI that runs in a git repo and generates code quality metri
 Early. What works today:
 
 - File length and complexity stats (median, mean, max), overall and per language. Complexity is total indentation, in levels of the file's own indent width
-- Hotspots: changes in the last 90 days × points lost from the file's health score, restarting the count after a file is rewritten, for files changed at least 3 times, and the files whose score fell most over those days
+- File health: function length and nesting depth per function, and file length, each with warn and fail limits in `.workbench/config.toml`, scoring every version of every file from 1 to 10
+- Plugin measures: a repo's own commands that count something per file, like uses of an API being phased out, run only once `workbench trust` has recorded them
+- `workbench check`: duplicated code your changes added, and measures they took over a limit or made worse, following moved files
+- Hotspots: changes in the last 90 days × points lost from the file's health score, restarting the count after a file is rewritten, for files changed at least 3 times, and the files whose score fell or rose most over those days
 - Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir
 - Sibling layout: features built alike, like several games, that keep the same kind of file in different places
-- An HTML report with a Metrics tab charting these over the repo's git history, a section per language, and a tab for each kind of finding
+- An HTML report with a Metrics tab charting these over the repo's git history, including a repo-wide health score weighted by lines, a section per language, a tab for each kind of finding, and a page per listed file with its score history
 
 Languages detected: Rust, TypeScript, JavaScript, Elixir, CSS, Shell and Markdown. Nothing is stored yet; each run reads git history from scratch.
 
