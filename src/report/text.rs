@@ -1,8 +1,9 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS};
+use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS, TOP_FINDINGS};
 use crate::dupes::{self, Group};
+use crate::layout;
 use crate::stats::Summary;
 
 // Enough to see the pattern and where to start; the HTML report lists them all.
@@ -21,31 +22,9 @@ pub fn report(report: &Report) -> String {
         );
     }
 
-    // Language sections repeat many of the overall top entries. The HTML shows
-    // them again so each section stands alone, but here they only cost tokens.
-    let (shown_paths, shown_groups): (Vec<&Path>, Vec<u64>) =
-        report
-            .sections
-            .first()
-            .map_or_else(Default::default, |all| {
-                (
-                    all.hotspots.iter().map(|h| h.path.as_path()).collect(),
-                    all.dupes.iter().map(|g| g.fingerprint).collect(),
-                )
-            });
-    for (i, section) in report.sections.iter().enumerate() {
-        let repeat = |seen: bool| i == 0 || !seen;
-        let hotspots: Vec<_> = section
-            .hotspots
-            .iter()
-            .filter(|h| repeat(shown_paths.contains(&h.path.as_path())))
-            .collect();
-        let groups: Vec<_> = section
-            .dupes
-            .iter()
-            .filter(|g| repeat(shown_groups.contains(&g.fingerprint)))
-            .collect();
-        let _ = writeln!(text, "\n## {}", section.name);
+    text.push_str("\n## Metrics\n");
+    for section in &report.sections {
+        let _ = writeln!(text, "\n### {}", section.name);
         let first = section.points.iter().flatten().next();
         let now = section.points.last().and_then(Option::as_ref);
         for metric in section.metrics() {
@@ -56,44 +35,80 @@ pub fn report(report: &Report) -> String {
             let label = metric.text_label;
             let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
         }
-        if !hotspots.is_empty() {
+    }
+
+    text.push_str("\n## Findings\n");
+    let hotspots: Vec<_> = report.code_hotspots().collect();
+    if !hotspots.is_empty() {
+        let _ = writeln!(
+            text,
+            "\n### Hotspots: complexity × changes in the last {CHANGE_WINDOW_DAYS} days\n  score  complexity  changes  path"
+        );
+        for hotspot in hotspots.iter().take(TOP_FINDINGS) {
             let _ = writeln!(
                 text,
-                "\n### Hotspots: complexity × changes in the last {CHANGE_WINDOW_DAYS} days\n  score  complexity  changes  path"
+                "{:>7}{:>12}{:>9}  {}",
+                hotspot.score(),
+                hotspot.complexity,
+                hotspot.changes,
+                hotspot.path.display()
             );
-            for hotspot in hotspots {
-                let _ = writeln!(
-                    text,
-                    "{:>7}{:>12}{:>9}  {}",
-                    hotspot.score(),
-                    hotspot.complexity,
-                    hotspot.changes,
-                    hotspot.path.display()
-                );
-            }
-            if section.hotspot_count > section.hotspots.len() {
-                let _ = writeln!(
-                    text,
-                    "{} of {} hotspots",
-                    section.hotspots.len(),
-                    section.hotspot_count
-                );
-            }
         }
-        let groups_cut = (section.group_count > section.dupes.len()).then(|| {
-            format!(
-                "{} of {} groups, {} duplicated lines; workbench dupes lists all",
-                section.dupes.len(),
-                section.group_count,
-                section.duplicated_lines
-            )
-        });
-        dupes(&mut text, groups, groups_cut);
+        if hotspots.len() > TOP_FINDINGS {
+            let _ = writeln!(text, "{TOP_FINDINGS} of {} hotspots", hotspots.len());
+        }
     }
-    if report.sections.len() > 1 {
-        text.push_str("\nLanguage sections omit entries already listed under All files.\n");
+    let groups_cut = (report.groups.len() > TOP_FINDINGS).then(|| {
+        format!(
+            "{TOP_FINDINGS} of {} groups, {} duplicated lines; workbench dupes lists all",
+            report.groups.len(),
+            report.duplicated_lines()
+        )
+    });
+    dupes(
+        &mut text,
+        report.groups.iter().take(TOP_FINDINGS),
+        groups_cut,
+    );
+    if report.layout.iter().any(layout::Group::has_findings) {
+        text.push_str("\n### Layout: siblings laid out differently\n");
+        layout(&mut text, &report.layout);
     }
     text
+}
+
+/// Each sibling group with something laid out differently, and what it is.
+pub fn layout(text: &mut String, groups: &[layout::Group]) {
+    for group in groups.iter().filter(|g| g.has_findings()) {
+        let _ = writeln!(
+            text,
+            "{} ({} roles shared by all)",
+            group.siblings.join(", "),
+            group.shared_roles
+        );
+        for gap in &group.gaps {
+            let _ = writeln!(
+                text,
+                "- {}  missing for {}, like {}",
+                gap.role,
+                gap.missing.join(", "),
+                gap.example.display()
+            );
+        }
+        for scattered in &group.scattered {
+            let places: Vec<String> = scattered
+                .places
+                .iter()
+                .map(|(role, siblings)| format!("{role} for {}", siblings.join(", ")))
+                .collect();
+            let _ = writeln!(
+                text,
+                "- {} in a different place per sibling: {}",
+                scattered.kind,
+                places.join("; ")
+            );
+        }
+    }
 }
 
 /// What the report knows about one file, in the same style as `report`.

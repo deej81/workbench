@@ -5,7 +5,9 @@ expression: "run_on_fixture(\"ripgrep\", &[\"report\", \"--text\"])"
 # ripgrep
 2309 commits, 2016-02-27 to 2026-11-24
 
-## All files
+## Metrics
+
+### All files
 files             9 → 196
 median lines      21 → 99
 mean lines        25.9 → 359.2
@@ -14,6 +16,36 @@ longest function  33 → 224
 median complexity 0 → 40.5
 mean complexity   10.6 → 436.5
 max complexity    84 → 7545
+
+### Rust
+files             1 → 105
+median lines      72 → 222
+mean lines        72 → 557.4
+max lines         72 → 8153
+longest function  33 → 224
+median complexity 84 → 252
+mean complexity   84 → 772.5
+max complexity    84 → 7545
+
+### Markdown
+files             1 → 22
+median lines      63 → 37.5
+mean lines        63 → 244.2
+max lines         63 → 1971
+median complexity 0 → 0
+mean complexity   0 → 48.4
+max complexity    0 → 685
+
+### Shell
+files             4 → 3
+median lines      54.5 → 107
+mean lines        51 → 283
+max lines         60 → 713
+median complexity 48.5 → 118
+mean complexity   49.8 → 284.7
+max complexity    88 → 736
+
+## Findings
 
 ### Hotspots: complexity × changes in the last 90 days
   score  complexity  changes  path
@@ -36,45 +68,3 @@ max complexity    84 → 7545
 - 8 × 2: crates/core/flags/doc/help.rs:132-139, crates/core/flags/doc/man.rs:50-57
   differs in: r" -{name}" / r"\fB\-{name}\fP", r" {var}" / r" \fI{var}\fP"
 5 of 48 groups, 563 duplicated lines; workbench dupes lists all
-
-## Rust
-files             1 → 105
-median lines      72 → 222
-mean lines        72 → 557.4
-max lines         72 → 8153
-longest function  33 → 224
-median complexity 84 → 252
-mean complexity   84 → 772.5
-max complexity    84 → 7545
-
-## Markdown
-files             1 → 22
-median lines      63 → 37.5
-mean lines        63 → 244.2
-max lines         63 → 1971
-median complexity 0 → 0
-mean complexity   0 → 48.4
-max complexity    0 → 685
-
-### Hotspots: complexity × changes in the last 90 days
-  score  complexity  changes  path
-    690         138        5  GUIDE.md
-    685         685        1  CHANGELOG.md
-    164          82        2  FAQ.md
-     50          50        1  README.md
-      0           0        1  crates/ignore/benches/README.md
-
-## Shell
-files             4 → 3
-median lines      54.5 → 107
-mean lines        51 → 283
-max lines         60 → 713
-median complexity 48.5 → 118
-mean complexity   49.8 → 284.7
-max complexity    88 → 736
-
-### Hotspots: complexity × changes in the last 90 days
-  score  complexity  changes  path
-   3680         736        5  crates/core/flags/complete/rg.zsh
-
-Language sections omit entries already listed under All files.

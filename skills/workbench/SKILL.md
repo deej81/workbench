@@ -30,10 +30,11 @@ Duplication is fine when the copies can drift apart without anything breaking, o
 
 ## When asked what to refactor
 
-Run `workbench report --text`. It gives file length and complexity trends for the whole repo and for each language, then lists:
+Run `workbench report --text`. Under Metrics it gives file length and complexity trends for the whole repo and for each language. Under Findings it lists:
 
-- **Hotspots:** files ranked by complexity × changes in the last 90 days. Complex files that keep changing are where refactoring pays off most.
+- **Hotspots:** code files ranked by complexity × changes in the last 90 days. Complex files that keep changing are where refactoring pays off most.
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
+- **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
 
 The report is a list of things to look at, not a to-do list. Sort each finding into signal or noise before acting on it. As with `check`, leave the noise and tell the user why.
 
@@ -50,6 +51,10 @@ Usually noise:
 - Sibling clauses of one function, like a run of Elixir `handle_event` clauses that already share helpers.
 - Short `with` chains or pipelines over helpers already extracted.
 - Test fixtures and setup.
+
+### Layout
+
+A missing file is often deliberate: a feature that needs no admin page or fixtures. It matters when the siblings really do the same job, so someone looking for one feature's piece won't find it where the others keep theirs. A kind of file in a different place per sibling is the stronger signal, and usually fixed by moving files to match the majority. Check the project's docs for a stated layout before proposing moves.
 
 ### Hotspots
 

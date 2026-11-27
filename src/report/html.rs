@@ -4,10 +4,11 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS};
+use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS, SHOWN_FINDINGS};
 use crate::dupes::Group;
 use crate::files::Measures;
 use crate::history::{Commit, Version};
+use crate::layout;
 
 const WIDTH: f64 = 400.0;
 const HEIGHT: f64 = 180.0;
@@ -109,14 +110,76 @@ fn render(report: &Report, links: &Links) -> String {
         );
     }
 
+    let hotspots: Vec<&Hotspot> = report.code_hotspots().collect();
+    let layout_findings: usize = report
+        .layout
+        .iter()
+        .map(|g| g.gaps.len() + g.scattered.len())
+        .sum();
+    let findings = [
+        (
+            "hotspots",
+            "Hotspots",
+            hotspots.len(),
+            hotspots_panel(&hotspots, links),
+        ),
+        (
+            "duplication",
+            "Duplication",
+            report.groups.len(),
+            duplication_panel(report, links),
+        ),
+        (
+            "layout",
+            "Layout",
+            layout_findings,
+            layout_panel(&report.layout, links),
+        ),
+    ];
+
+    // Radio buttons rather than script, so tabs work from disk too.
+    html.push_str("<div class=\"tabs\">\n");
+    html.push_str(&tab("metrics", "Metrics", None, true));
+    html.push_str("<span class=\"tab-group\">Findings</span>\n");
+    for (id, label, count, _) in &findings {
+        html.push_str(&tab(id, label, Some(*count), false));
+    }
+    html.push_str("</div>\n<style>\n");
+    for id in ["metrics"].into_iter().chain(findings.iter().map(|f| f.0)) {
+        let _ = writeln!(
+            html,
+            "body:has(#tab-{id}:checked) #panel-{id} {{ display: block; }}"
+        );
+    }
+    html.push_str("</style>\n");
+
+    html.push_str("<div class=\"panel\" id=\"panel-metrics\">\n");
+    html.push_str(&metrics_panel(report));
+    html.push_str("</div>\n");
+    for (id, _, _, panel) in &findings {
+        let _ = writeln!(
+            html,
+            "<div class=\"panel\" id=\"panel-{id}\">\n{panel}</div>"
+        );
+    }
+    page(&format!("{name} · workbench"), &html)
+}
+
+fn tab(id: &str, label: &str, count: Option<usize>, checked: bool) -> String {
+    let checked = if checked { " checked" } else { "" };
+    let count = count.map_or(String::new(), |n| {
+        format!(" <span class=\"count\">{n}</span>")
+    });
+    format!(
+        "<input type=\"radio\" name=\"tab\" id=\"tab-{id}\"{checked}><label for=\"tab-{id}\">{label}{count}</label>\n"
+    )
+}
+
+fn metrics_panel(report: &Report) -> String {
+    let commits = &report.commits;
+    let mut html = String::new();
     for section in &report.sections {
         let _ = writeln!(html, "<h2>{}</h2>", section.name);
-        if !section.hotspots.is_empty() {
-            html.push_str(&hotspots_table(&section.hotspots, links));
-        }
-        if !section.dupes.is_empty() {
-            html.push_str(&dupes_table(report, &section.dupes, links));
-        }
         html.push_str("<div class=\"charts\">\n");
         for metric in section.metrics() {
             let _ = writeln!(html, "<div><h3>{}</h3>", metric.html_label);
@@ -130,7 +193,88 @@ fn render(report: &Report, links: &Links) -> String {
         }
         html.push_str("</div>\n");
     }
-    page(&format!("{name} · workbench"), &html)
+    html
+}
+
+fn hotspots_panel(hotspots: &[&Hotspot], links: &Links) -> String {
+    if hotspots.is_empty() {
+        return format!(
+            "<p class=\"meta\">No code changed in the last {CHANGE_WINDOW_DAYS} days.</p>\n"
+        );
+    }
+    let mut html = hotspots_table(hotspots.iter().copied().take(SHOWN_FINDINGS), links);
+    html.push_str(&shown_of(hotspots.len(), "hotspots"));
+    html
+}
+
+fn duplication_panel(report: &Report, links: &Links) -> String {
+    if report.groups.is_empty() {
+        return "<p class=\"meta\">No duplicated code found.</p>\n".to_string();
+    }
+    let mut html = dupes_table(report, report.groups.iter().take(SHOWN_FINDINGS), links);
+    html.push_str(&shown_of(report.groups.len(), "groups"));
+    let _ = writeln!(
+        html,
+        "<p class=\"meta\">{} duplicated lines in all.</p>",
+        report.duplicated_lines()
+    );
+    html
+}
+
+/// Says how many of `total` a capped table left out, if any.
+fn shown_of(total: usize, things: &str) -> String {
+    if total > SHOWN_FINDINGS {
+        format!("<p class=\"meta\">{SHOWN_FINDINGS} of {total} {things}.</p>\n")
+    } else {
+        String::new()
+    }
+}
+
+fn layout_panel(groups: &[layout::Group], links: &Links) -> String {
+    let groups: Vec<&layout::Group> = groups.iter().filter(|g| g.has_findings()).collect();
+    if groups.is_empty() {
+        return "<p class=\"meta\">No siblings laid out differently.</p>\n".to_string();
+    }
+    let mut html = String::from(
+        "<p class=\"meta\">Features built alike, where most keep a kind of file in one place. <code>{}</code> stands for each feature's name.</p>\n",
+    );
+    for group in groups {
+        let _ = writeln!(
+            html,
+            "<h3>{} <span class=\"meta\">({} roles shared by all)</span></h3>\n<table>",
+            escape(&group.siblings.join(", ")),
+            group.shared_roles
+        );
+        if !group.gaps.is_empty() {
+            html.push_str("<tr><th>Missing</th><th>For</th><th>Like</th></tr>\n");
+        }
+        for gap in &group.gaps {
+            let _ = writeln!(
+                html,
+                "<tr><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+                escape(&gap.role),
+                escape(&gap.missing.join(", ")),
+                links.file(&gap.example, &escape(&gap.example.to_string_lossy()))
+            );
+        }
+        for scattered in &group.scattered {
+            let _ = writeln!(
+                html,
+                "<tr><th colspan=\"3\"><code>{}</code> in a different place per sibling</th></tr>",
+                escape(&scattered.kind)
+            );
+            for (role, siblings) in &scattered.places {
+                let _ = writeln!(
+                    html,
+                    "<tr><td colspan=\"2\"><code>{}</code></td><td>{}</td></tr>",
+                    escape(role),
+                    escape(&siblings.join(", "))
+                );
+            }
+        }
+        html.push_str("</table>\n");
+    }
+    html
 }
 
 fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &str) -> String {
@@ -229,6 +373,16 @@ svg text {{ font-size: 12px; }}
 .grid {{ stroke: var(--grid); }}
 .axis {{ stroke: var(--axis); }}
 path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round; }}
+.tabs {{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; border-bottom: 1px solid var(--grid); margin: 1.5rem 0 0; }}
+.tabs input {{ position: absolute; opacity: 0; pointer-events: none; }}
+.tabs label {{ cursor: pointer; padding: 0.4rem 0; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }}
+.tabs input:checked + label {{ color: var(--text); border-bottom-color: var(--line); }}
+.tabs input:focus-visible + label {{ outline: 2px solid var(--line); outline-offset: 2px; }}
+.tab-group {{ font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-left: 0.75rem; padding-left: 1.25rem; border-left: 1px solid var(--grid); }}
+.count {{ font-size: 0.75rem; font-variant-numeric: tabular-nums; }}
+.panel {{ display: none; padding-top: 1rem; }}
+.panel > h2:first-child {{ margin-top: 0.5rem; }}
+code {{ font-size: 0.8rem; }}
 </style>
 </head>
 <body>
@@ -238,7 +392,7 @@ path {{ fill: none; stroke: var(--line); stroke-width: 2; stroke-linejoin: round
     )
 }
 
-fn hotspots_table(hotspots: &[Hotspot], links: &Links) -> String {
+fn hotspots_table<'a>(hotspots: impl IntoIterator<Item = &'a Hotspot>, links: &Links) -> String {
     let mut html = format!(
         "<h3>Hotspots (complexity × changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite)</h3>\n<table>\n"
     );

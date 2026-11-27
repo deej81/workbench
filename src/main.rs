@@ -14,6 +14,7 @@ mod files;
 mod history;
 mod init;
 mod language;
+mod layout;
 mod report;
 mod stats;
 
@@ -25,6 +26,7 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench init [--skill]       set up .workbench/, and optionally the agent skill
   workbench check [--base REV]   list problems your uncommitted changes introduced
   workbench dupes                list duplicated code
+  workbench layout               list features laid out unlike their siblings
   workbench report [--out PATH]  write an HTML report of metrics over git history
   workbench report --text        print the report as compact text, for agents
   workbench file PATH            print what workbench knows about one file
@@ -48,6 +50,7 @@ workbench check [--base REV]: list problems your uncommitted changes introduced
 "
         }
         "dupes" => "workbench dupes: list duplicated code\n",
+        "layout" => "workbench layout: list features laid out unlike their siblings\n",
         "report" => {
             "\
 workbench report [--out PATH | --text]: write an HTML report of metrics over git history
@@ -104,6 +107,7 @@ fn main() -> ExitCode {
         ["report", "--text"] => print_report(&root),
         ["file", path] => print_file(&root, &cwd, path),
         ["dupes"] => print_dupes(&root),
+        ["layout"] => print_layout(&root),
         ["check"] => print_check(&root, "HEAD"),
         ["check", "--base", base] => print_check(&root, base),
         // 1 means problems were found, so a usage error mustn't look like one.
@@ -209,6 +213,27 @@ fn print_dupes(root: &Path) -> ExitCode {
         println!("    {}", dupes::describe_differences(&group.differences));
     }
 
+    ExitCode::SUCCESS
+}
+
+fn print_layout(root: &Path) -> ExitCode {
+    let groups = match layout::find(root) {
+        Ok(groups) => groups,
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut text = String::new();
+    report::text::layout(&mut text, &groups);
+    if text.is_empty() {
+        println!(
+            "No siblings laid out differently, of {} sibling groups found.",
+            groups.len()
+        );
+    } else {
+        print!("{text}");
+    }
     ExitCode::SUCCESS
 }
 
