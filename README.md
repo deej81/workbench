@@ -7,7 +7,7 @@ Workbench is a Rust CLI that runs in a git repo and generates code quality metri
 Early. What works today:
 
 - File length and complexity stats (median, mean, max), overall and per language. Complexity is total indentation, in levels of the file's own indent width
-- Hotspots: complexity × changes in the last 90 days, restarting the count after a file is rewritten
+- Hotspots: complexity × changes in the last 90 days, restarting the count after a file is rewritten, for files changed at least 3 times
 - Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir
 - Sibling layout: features built alike, like several games, that keep the same kind of file in different places
 - An HTML report with a Metrics tab charting these over the repo's git history, a section per language, and a tab for each kind of finding
@@ -135,7 +135,9 @@ Some things, like running tests for coverage, vary too much between repos to gue
 
 ### Configuration
 
-`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every check, for file metrics, and for duplicate detection, which skips tests and benchmarks by default. Patterns are gitignore-style, and a section left out keeps its defaults. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
+`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every check, for file metrics, and for duplicate detection, which skips tests and benchmarks by default. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
+
+It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths`. Nothing checks the measures yet. A section left out keeps its defaults, as does a hotspot setting left out of `[hotspots]`. A repo that lists any measures replaces the defaults, so one it leaves out is off.
 
 Other settings are still constants in `src/config.rs`, and will move into the config file. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
 

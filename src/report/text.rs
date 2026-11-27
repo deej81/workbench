@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{format_value, FileReport, Report, CHANGE_WINDOW_DAYS, TOP_FINDINGS};
+use super::{format_value, FileReport, Report, TOP_FINDINGS};
 use crate::dupes::{self, Group};
 use crate::layout;
 use crate::stats::Summary;
@@ -42,7 +42,9 @@ pub fn report(report: &Report) -> String {
     if !hotspots.is_empty() {
         let _ = writeln!(
             text,
-            "\n### Hotspots: complexity × changes in the last {CHANGE_WINDOW_DAYS} days\n  score  complexity  changes  path"
+            "\n### Hotspots: complexity × changes in the last {} days, for files changed at least {} times\n  score  complexity  changes  path",
+            report.hotspot_config.window_days,
+            report.hotspot_config.min_changes
         );
         for hotspot in hotspots.iter().take(TOP_FINDINGS) {
             let _ = writeln!(
@@ -121,8 +123,8 @@ pub fn file(report: &Report, file: &FileReport) -> String {
     let _ = writeln!(text, "complexity  {}", file.measures.complexity);
     let _ = writeln!(
         text,
-        "changes     {} in the last {CHANGE_WINDOW_DAYS} days, since any rewrite",
-        file.changes
+        "changes     {} in the last {} days, since any rewrite",
+        file.changes, report.hotspot_config.window_days
     );
     if let Some(rank) = file.rank {
         let _ = writeln!(

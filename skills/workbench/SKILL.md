@@ -32,7 +32,7 @@ Duplication is fine when the copies can drift apart without anything breaking, o
 
 Run `workbench report --text`. Under Metrics it gives file length and complexity trends for the whole repo and for each language. Under Findings it lists:
 
-- **Hotspots:** code files ranked by complexity × changes in the last 90 days. Complex files that keep changing are where refactoring pays off most.
+- **Hotspots:** code files ranked by complexity × changes in the last 90 days, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Complex files that keep changing are where refactoring pays off most.
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
 

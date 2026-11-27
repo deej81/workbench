@@ -7,7 +7,7 @@ language    Elixir
 lines       2051
 complexity  3062
 changes     3 in the last 90 days, since any rewrite
-hotspot     #2 of 19, score 9186
+hotspot     #2 of 4, score 9186
 history     518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
 
 ### Duplicated code: lines × copies

@@ -7,7 +7,7 @@ language    Rust
 lines       4016
 complexity  7545
 changes     3 in the last 90 days, since any rewrite
-hotspot     #3 of 77, score 22635
+hotspot     #3 of 20, score 22635
 history     3390 lines on 2020-02-17 → 4016 now, peak 4016, 29 versions
 
 ### Duplicated code: lines × copies

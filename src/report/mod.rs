@@ -3,6 +3,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::config;
 use crate::dupes::{self, Group};
 use crate::files::{self, Measures};
 use crate::history::{self, Commit, History, Version};
@@ -20,9 +21,6 @@ pub const TOP_FINDINGS: usize = 5;
 pub const SHOWN_FINDINGS: usize = 25;
 // Enough to compare by eye; groups with dozens of copies would swamp the page.
 pub const SHOWN_COPIES: usize = 4;
-// Measured back from the HEAD commit rather than now, so the fixture reports
-// don't change as time passes.
-pub const CHANGE_WINDOW_DAYS: i64 = 90;
 
 pub struct Metric {
     pub html_label: &'static str,
@@ -83,10 +81,14 @@ pub struct Report {
     pub commits: Vec<Commit>,
     /// Metrics: all files first, then each language with the most files first.
     pub sections: Vec<Section>,
-    /// Every file at HEAD changed in the window, highest score first.
+    pub hotspot_config: config::Hotspots,
+    /// Every file at HEAD changed in the window at least `min_changes` times,
+    /// highest score first.
     pub hotspots: Vec<Hotspot>,
     pub groups: Vec<Group>,
     pub layout: Vec<layout::Group>,
+    /// Commits in the window that changed each file, since any rewrite.
+    changes: HashMap<PathBuf, usize>,
     versions: HashMap<PathBuf, Vec<Version>>,
     /// Measures of files with duplicate copies that aren't in HEAD yet, so they
     /// can still be reported on without history.
@@ -122,7 +124,7 @@ pub struct FileReport<'a> {
     pub measures: Measures,
     /// Commits in the window that changed it, since any rewrite.
     pub changes: usize,
-    /// 1-based position in `Report::hotspots`, if it changed in the window.
+    /// 1-based position in `Report::hotspots`, if it's there.
     pub rank: Option<usize>,
     /// Oldest first, each holding until the next.
     pub versions: &'a [Version],
@@ -152,7 +154,11 @@ impl FileReport<'_> {
 pub fn gather(root: &Path) -> io::Result<Report> {
     let commits = history::commits(root)?;
     let head_time = commits.last().map_or(0, |c| c.time);
-    let mut history = History::open(root, head_time - CHANGE_WINDOW_DAYS * 24 * 60 * 60)?;
+    let hotspot_config = config::hotspots(root)?;
+    // Measured back from the HEAD commit rather than now, so the fixture reports
+    // don't change as time passes.
+    let window_start = head_time - hotspot_config.window_days as i64 * 24 * 60 * 60;
+    let mut history = History::open(root, window_start)?;
     let mut overall = Vec::with_capacity(commits.len());
     let mut by_language: Vec<Vec<Option<Summary>>> =
         language::ALL.iter().map(|_| Vec::new()).collect();
@@ -169,7 +175,10 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let mut hotspots: Vec<Hotspot> = head
         .into_iter()
         .filter_map(|(path, measures)| {
-            let changes = *history.changes().get(&path)?;
+            let changes = *history
+                .changes()
+                .get(&path)
+                .filter(|&&changes| changes >= hotspot_config.min_changes)?;
             Some(Hotspot {
                 path,
                 complexity: measures.complexity,
@@ -200,6 +209,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     }];
     sections.extend(languages);
 
+    let changes = history.changes().clone();
     let versions = history.into_versions();
     let uncommitted = groups
         .iter()
@@ -247,9 +257,11 @@ pub fn gather(root: &Path) -> io::Result<Report> {
             .unwrap_or_default(),
         commits,
         sections,
+        hotspot_config,
         hotspots,
         groups,
         layout,
+        changes,
         versions,
         uncommitted,
         snippets,
@@ -294,7 +306,7 @@ impl Report {
             path,
             language: language::for_path(path).map(|l| l.name()),
             measures,
-            changes: rank.map_or(0, |i| self.hotspots[i].changes),
+            changes: self.changes.get(path).copied().unwrap_or(0),
             rank: rank.map(|i| i + 1),
             versions,
             dupes: self

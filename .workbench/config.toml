@@ -15,6 +15,39 @@ paths = [
 [metrics]
 ignore = []
 
+# Measures of each file. `warn` and `fail` are the most each allows, so a file
+# warns only above `warn`, fails only above `fail`, and 0 allows none at all. A
+# command given a file's path that prints a number can measure anything, so a
+# repo can add its own, with `paths` to limit which files it measures. Remove one
+# to turn it off. Tests aren't exempt, as they're read and changed like any
+# other code.
+[[measure]]
+name = "function_lines"
+about = "Long functions do several things at once, so they're hard to name, test and change safely."
+command = "workbench measure function-lines"
+warn = 40
+fail = 80
+
+[[measure]]
+name = "nesting_depth"
+about = "Each level of nesting is another condition to hold in mind when reading the code inside it."
+command = "workbench measure nesting-depth"
+warn = 4
+fail = 6
+
+[[measure]]
+name = "file_lines"
+about = "Long files mix concerns, so they're slow to find your way around and a change risks unrelated code."
+command = "workbench measure file-lines"
+warn = 500
+fail = 1000
+
+# Complex files that keep changing. Changes are counted over a recent window,
+# and a file changed only once or twice in it had a one-off edit, not churn.
+[hotspots]
+window_days = 90
+min_changes = 3
+
 # Duplicate detection. Tests and benchmarks are often written out in full on
 # purpose, so each can be read and run on its own, and copies in them aren't
 # worth reporting. Remove a pattern to have that code checked too.

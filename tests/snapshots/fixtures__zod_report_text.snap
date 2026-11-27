@@ -66,14 +66,14 @@ max complexity    7 → 7
 
 ## Findings
 
-### Hotspots: complexity × changes in the last 90 days
+### Hotspots: complexity × changes in the last 90 days, for files changed at least 3 times
   score  complexity  changes  path
  356119        7577       47  packages/zod/src/v4/core/schemas.ts
  276465       13165       21  packages/zod/src/v4/classic/tests/to-json-schema.test.ts
   76419        3639       21  packages/zod/src/v4/core/compile.ts
   63099        3321       19  packages/zod/src/v4/classic/schemas.ts
   38428        1478       26  packages/zod/src/v4/core/util.ts
-5 of 251 hotspots
+5 of 124 hotspots
 
 ### Duplicated code: lines × copies
 - 9 × 38: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, +33 more files

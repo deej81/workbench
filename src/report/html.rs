@@ -4,7 +4,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{format_value, FileReport, Hotspot, Report, CHANGE_WINDOW_DAYS, SHOWN_FINDINGS};
+use super::{format_value, FileReport, Hotspot, Report, SHOWN_FINDINGS};
+use crate::config;
 use crate::dupes::Group;
 use crate::files::Measures;
 use crate::history::{Commit, Version};
@@ -121,7 +122,7 @@ fn render(report: &Report, links: &Links) -> String {
             "hotspots",
             "Hotspots",
             hotspots.len(),
-            hotspots_panel(&hotspots, links),
+            hotspots_panel(&hotspots, report.hotspot_config, links),
         ),
         (
             "duplication",
@@ -196,13 +197,14 @@ fn metrics_panel(report: &Report) -> String {
     html
 }
 
-fn hotspots_panel(hotspots: &[&Hotspot], links: &Links) -> String {
+fn hotspots_panel(hotspots: &[&Hotspot], config: config::Hotspots, links: &Links) -> String {
     if hotspots.is_empty() {
         return format!(
-            "<p class=\"meta\">No code changed in the last {CHANGE_WINDOW_DAYS} days.</p>\n"
+            "<p class=\"meta\">No code changed at least {} times in the last {} days.</p>\n",
+            config.min_changes, config.window_days
         );
     }
-    let mut html = hotspots_table(hotspots.iter().copied().take(SHOWN_FINDINGS), links);
+    let mut html = hotspots_table(hotspots.iter().copied().take(SHOWN_FINDINGS), config, links);
     html.push_str(&shown_of(hotspots.len(), "hotspots"));
     html
 }
@@ -297,7 +299,10 @@ fn render_file(report: &Report, file: &FileReport, links: &Links, report_name: &
     fact("Lines", file.measures.lines.to_string());
     fact("Complexity", file.measures.complexity.to_string());
     fact(
-        &format!("Changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite"),
+        &format!(
+            "Changes in the last {} days, since any rewrite",
+            report.hotspot_config.window_days
+        ),
         file.changes.to_string(),
     );
     if let Some(rank) = file.rank {
@@ -392,9 +397,14 @@ code {{ font-size: 0.8rem; }}
     )
 }
 
-fn hotspots_table<'a>(hotspots: impl IntoIterator<Item = &'a Hotspot>, links: &Links) -> String {
+fn hotspots_table<'a>(
+    hotspots: impl IntoIterator<Item = &'a Hotspot>,
+    config: config::Hotspots,
+    links: &Links,
+) -> String {
     let mut html = format!(
-        "<h3>Hotspots (complexity × changes in the last {CHANGE_WINDOW_DAYS} days, since any rewrite)</h3>\n<table>\n"
+        "<h3>Hotspots (complexity × changes in the last {} days, since any rewrite, for files changed at least {} times)</h3>\n<table>\n",
+        config.window_days, config.min_changes
     );
     html.push_str("<tr><th>File</th><th class=\"num\">Complexity</th><th class=\"num\">Changes</th><th class=\"num\">Score</th></tr>\n");
     for hotspot in hotspots {

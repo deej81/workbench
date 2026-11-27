@@ -38,14 +38,12 @@ max complexity    0 → 197
 
 ## Findings
 
-### Hotspots: complexity × changes in the last 90 days
+### Hotspots: complexity × changes in the last 90 days, for files changed at least 3 times
   score  complexity  changes  path
   11780        2945        4  test/plug/conn_test.exs
    9186        3062        3  lib/plug/conn.ex
-   5354        2677        2  test/plug/static_test.exs
    4028        1007        4  lib/plug/static.ex
-   2432        1216        2  test/plug/parsers_test.exs
-5 of 17 hotspots
+   2283         761        3  lib/plug/conn/query.ex
 
 ### Duplicated code: lines × copies
 - 11 × 2: lib/plug/conn.ex:862-872,1047-1057

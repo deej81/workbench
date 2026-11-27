@@ -7,7 +7,7 @@ language    TypeScript
 lines       5309
 complexity  7577
 changes     47 in the last 90 days, since any rewrite
-hotspot     #1 of 301, score 356119
+hotspot     #1 of 145, score 356119
 history     3802 lines on 2025-05-19 → 5309 now, peak 5309, 188 versions
 
 ### Duplicated code: lines × copies

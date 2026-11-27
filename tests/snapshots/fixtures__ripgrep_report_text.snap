@@ -47,14 +47,14 @@ max complexity    88 → 736
 
 ## Findings
 
-### Hotspots: complexity × changes in the last 90 days
+### Hotspots: complexity × changes in the last 90 days, for files changed at least 3 times
   score  complexity  changes  path
   61074        6786        9  crates/core/flags/defs.rs
   27695        5539        5  crates/ignore/src/walk.rs
   22635        7545        3  crates/printer/src/standard.rs
   21126        3521        6  crates/core/flags/hiargs.rs
   19565        3913        5  crates/globset/src/glob.rs
-5 of 55 hotspots
+5 of 15 hotspots
 
 ### Duplicated code: lines × copies
 - 18 × 2: crates/printer/src/standard.rs:606-623, crates/printer/src/summary.rs:460-477
