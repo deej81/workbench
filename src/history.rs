@@ -46,8 +46,13 @@ pub fn commits(root: &Path) -> io::Result<Vec<Commit>> {
     Ok(commits)
 }
 
+/// A file version's measures and health.
+type Measured = (Measures, Rc<Health>);
+
 /// Measures files at past commits. Most blobs are unchanged from one commit to
-/// the next, so each is only read and measured once.
+/// the next, so each is only read and measured once at each path. Not once
+/// overall, because measures depend on the path too, like the language its
+/// extension picks or the paths a measure is limited to.
 ///
 /// Commits must be read oldest first, because a file counts as changed when its
 /// blob differs from the one in the commit read before.
@@ -56,7 +61,8 @@ pub struct History {
     ignored: Override,
     blobs: Blobs,
     engine: Engine,
-    measures_by_blob: HashMap<String, Option<(Measures, Rc<Health>)>>,
+    /// By path, then blob.
+    measured: HashMap<PathBuf, HashMap<String, Option<Measured>>>,
     changes_since: i64,
     previous_commit: Option<String>,
     previous_blobs: HashMap<PathBuf, String>,
@@ -85,7 +91,7 @@ impl History {
             ignored: files::ignored(root, files::Check::Metrics)?,
             blobs: Blobs::open(root)?,
             engine: Engine::open(root)?,
-            measures_by_blob: HashMap::new(),
+            measured: HashMap::new(),
             changes_since,
             previous_commit: None,
             previous_blobs: HashMap::new(),
@@ -131,7 +137,7 @@ impl History {
                 }
                 if in_window && changed {
                     let previous_lines = previous_blob
-                        .and_then(|b| self.measures_by_blob.get(b)?.as_ref())
+                        .and_then(|b| self.measured.get(&path)?.get(b)?.as_ref())
                         .map_or(0, |(m, _)| m.lines);
                     let rewritten = previous_lines > 0
                         && removed.get(&path).copied().unwrap_or(0) * 100
@@ -162,8 +168,8 @@ impl History {
         Ok(measured)
     }
 
-    fn measure(&mut self, path: &Path, blob: &str) -> io::Result<Option<(Measures, Rc<Health>)>> {
-        if let Some(measured) = self.measures_by_blob.get(blob) {
+    fn measure(&mut self, path: &Path, blob: &str) -> io::Result<Option<Measured>> {
+        if let Some(measured) = self.measured.get(path).and_then(|blobs| blobs.get(blob)) {
             return Ok(measured.clone());
         }
         let bytes = self.blobs.read(blob)?;
@@ -177,7 +183,9 @@ impl History {
             }
             None => None,
         };
-        self.measures_by_blob
+        self.measured
+            .entry(path.to_path_buf())
+            .or_default()
             .insert(blob.to_string(), measured.clone());
         Ok(measured)
     }
@@ -450,7 +458,46 @@ mod tests {
         assert_eq!(measured[0], vec![file("a.rs", 2), file("b.rs", 1)]);
         assert_eq!(measured[1], vec![file("a.rs", 2), file("b.rs", 3)]);
         // a.rs is unchanged, so only the new b.rs blob is read in the second commit.
-        assert_eq!(history.measures_by_blob.len(), 4);
+        assert_eq!(
+            history.measured.values().map(HashMap::len).sum::<usize>(),
+            4
+        );
+    }
+
+    #[test]
+    fn identical_files_are_measured_at_their_own_paths() {
+        let dir = std::env::temp_dir().join(format!("workbench-same-blob-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".workbench")).unwrap();
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::create_dir_all(dir.join("lib")).unwrap();
+        run(&dir, &["init", "--quiet"]);
+        let config = r#"
+            [[measure]]
+            name = "file_lines"
+            about = "a"
+            command = "workbench measure file-lines"
+            paths = ["src/"]
+            warn = 0
+            fail = 1
+        "#;
+        fs::write(dir.join(".workbench/config.toml"), config).unwrap();
+        fs::write(dir.join("src/a.rs"), "1\n").unwrap();
+        fs::write(dir.join("lib/a.rs"), "1\n").unwrap();
+        run(&dir, &["add", "."]);
+        commit_at(&dir, 1000);
+
+        let mut history = History::open(&dir, 0).unwrap();
+        for commit in commits(&dir).unwrap() {
+            history.file_measures(&commit).unwrap();
+        }
+        fs::remove_dir_all(&dir).unwrap();
+
+        let versions = history.into_versions();
+        let health = |path: &str| versions[Path::new(path)][0].health.clone().unwrap();
+        assert_eq!(health("src/a.rs").score, 8.0);
+        assert_eq!(health("lib/a.rs").score, 10.0);
+        assert!(health("lib/a.rs").readings.is_empty());
     }
 
     #[test]
