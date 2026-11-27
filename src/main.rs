@@ -1,4 +1,5 @@
 use std::env;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
@@ -34,6 +35,7 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench report [--out PATH]  write an HTML report of metrics over git history
   workbench report --text        print the report as compact text, for agents
   workbench file PATH            print what workbench knows about one file
+  workbench measure NAME PATH    print one measure of one file
   workbench trust                trust this repo's plugin measures to run, once reviewed
   workbench version              print the version and commit it was built from
 ";
@@ -65,6 +67,16 @@ workbench report [--out PATH | --text]: write an HTML report of metrics over git
 "
         }
         "file" => "workbench file PATH: print what workbench knows about one file\n",
+        "measure" => {
+            "\
+workbench measure NAME PATH: print one measure of one file
+
+  NAME  a built-in: function-lines or nesting-depth, printed per function as
+        `name start-end value`, or file-lines, printed as a number. Or the name of
+        any [[measure]] in .workbench/config.toml, like function_lines or a plugin,
+        which must be trusted to run
+"
+        }
         "trust" => {
             "\
 workbench trust: trust this repo's plugin measures to run, once reviewed
@@ -120,6 +132,7 @@ fn main() -> ExitCode {
         ["report", "--out", out] => write_report(&root, Path::new(out)),
         ["report", "--text"] => print_report(&root),
         ["file", path] => print_file(&root, &cwd, path),
+        ["measure", name, path] => print_measure(&root, &cwd, name, path),
         ["dupes"] => print_dupes(&root),
         ["layout"] => print_layout(&root),
         ["trust"] => run_trust(&root),
@@ -334,22 +347,11 @@ fn print_report(root: &Path) -> ExitCode {
 
 /// `arg` is relative to `cwd`, but the file is shown relative to `root`.
 fn print_file(root: &Path, cwd: &Path, arg: &str) -> ExitCode {
-    // Lexical rather than canonicalize, which would fail for a path deleted
-    // from the working tree but still in HEAD.
-    let mut absolute = PathBuf::new();
-    for part in cwd.join(arg).components() {
-        match part {
-            Component::ParentDir => {
-                absolute.pop();
-            }
-            Component::CurDir => {}
-            part => absolute.push(part),
-        }
-    }
-    let Ok(path) = absolute.strip_prefix(root) else {
+    let Some(path) = in_repo(root, cwd, arg) else {
         eprintln!("workbench: {arg} is outside the repository");
         return ExitCode::FAILURE;
     };
+    let path = path.as_path();
     // Checked before the history walk so a typo fails fast.
     let spec = format!("HEAD:{}", path.display());
     if !history::git(root, &["cat-file", "-t", &spec]).is_ok_and(|t| t.trim() == "blob") {
@@ -372,6 +374,98 @@ fn print_file(root: &Path, cwd: &Path, arg: &str) -> ExitCode {
     };
     print!("{}", report::text::file(&report, &file));
     ExitCode::SUCCESS
+}
+
+/// `name` is a built-in, as config commands spell it, or any `[[measure]]` in
+/// the repo's config, so a new plugin can be tried on one file.
+fn print_measure(root: &Path, cwd: &Path, name: &str, arg: &str) -> ExitCode {
+    let command = match config::BUILT_IN_MEASURES.iter().find(|&&b| b == name) {
+        Some(built_in) => config::Command::BuiltIn(built_in),
+        None => match config::measures(root) {
+            Ok(measures) => match measures.get(name) {
+                Some(measure) => measure.command.clone(),
+                None => {
+                    let listed: Vec<&str> = measures.keys().map(String::as_str).collect();
+                    eprintln!(
+                        "workbench: there's no measure {name}. Built in: {}. In .workbench/config.toml: {}",
+                        config::BUILT_IN_MEASURES.join(", "),
+                        listed.join(", ")
+                    );
+                    return ExitCode::FAILURE;
+                }
+            },
+            Err(err) => {
+                eprintln!("workbench: {err}");
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    let Some(path) = in_repo(root, cwd, arg) else {
+        eprintln!("workbench: {arg} is outside the repository");
+        return ExitCode::FAILURE;
+    };
+    let bytes = match fs::read(root.join(&path)) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("workbench: {arg}: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let values = match command {
+        config::Command::BuiltIn(built_in) => health::built_in(built_in, &path, &bytes),
+        config::Command::Script(command) => {
+            let ran = plugins::Runner::new(root)
+                .and_then(|runner| runner.run(name, &command, &path, &bytes));
+            match ran {
+                Ok(Some(value)) => Some(health::Values::File(value)),
+                Ok(None) => {
+                    eprint!("{}", plugins::untrusted_notice(&[(name, &command)]));
+                    return ExitCode::FAILURE;
+                }
+                Err(err) => {
+                    eprintln!("workbench: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+    };
+    match values {
+        Some(health::Values::File(value)) => println!("{value}"),
+        Some(health::Values::Functions(functions)) => {
+            for function in functions {
+                println!(
+                    "{} {}-{} {}",
+                    function.name.as_deref().unwrap_or("(anonymous)"),
+                    function.lines.start(),
+                    function.lines.end(),
+                    function.value
+                );
+            }
+        }
+        None => {
+            eprintln!("workbench: {name} can't measure {arg}, as it's binary or has no parser");
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// `arg`, relative to `cwd`, as a path relative to `root`, or `None` if it's
+/// outside the repo.
+fn in_repo(root: &Path, cwd: &Path, arg: &str) -> Option<PathBuf> {
+    // Lexical rather than canonicalize, which would fail for a path deleted
+    // from the working tree but still in HEAD.
+    let mut absolute = PathBuf::new();
+    for part in cwd.join(arg).components() {
+        match part {
+            Component::ParentDir => {
+                absolute.pop();
+            }
+            Component::CurDir => {}
+            part => absolute.push(part),
+        }
+    }
+    Some(absolute.strip_prefix(root).ok()?.to_path_buf())
 }
 
 fn find_repo_root(start: &Path) -> Option<PathBuf> {

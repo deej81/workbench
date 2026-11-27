@@ -30,6 +30,7 @@ workbench layout         # features laid out unlike their siblings
 workbench report         # writes .workbench/report.html (or --out <path>)
 workbench report --text  # the report as compact text, for agents
 workbench file <path>    # what workbench knows about one file
+workbench measure <name> <path>  # one measure of one file: a built-in like function-lines, or any in the config
 workbench trust          # let this repo's plugin measures run, once you've reviewed them
 workbench version        # the version and commit this build came from
 ```

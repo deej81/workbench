@@ -205,6 +205,14 @@ fn built_in_values(
     }
 }
 
+/// A built-in measure of one file, as `workbench measure` prints it. `None`
+/// where it doesn't apply, like to a binary file.
+pub fn built_in(name: &str, path: &Path, bytes: &[u8]) -> Option<Values> {
+    let functions = files::functions(path, bytes);
+    let measures = files::measure_with(bytes, functions.as_deref())?;
+    built_in_values(name, &measures, functions.as_deref())
+}
+
 /// A value's cost to its file's score: none up to `warn`, then `COST_AT_FAIL`
 /// for each span from `warn` to `fail` past it.
 fn cost(measure: &Measure, value: usize) -> f64 {

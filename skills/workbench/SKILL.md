@@ -63,6 +63,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 - Read the repo's CLAUDE.md and architecture docs. Project rules can make a long file deliberate, like one process that owns every write to a resource.
 - Check whether it was already split: sibling files next to it mean the work may be done or underway.
 - Run `workbench file <path>`. Its history and peak size separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
+- Run `workbench measure function-lines <path>` to see which functions make it long, one per line as `name start-end lines`. Lines are a function's own, leaving out functions nested in it. `nesting-depth` gives each function's control-flow nesting the same way, and `file-lines` the file's length.
 
 ## Skipping paths
 
@@ -70,7 +71,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 ## Tracking a pattern
 
-When the user wants to track a pattern, like uses of an API being phased out, add a plugin measure: a `[[measure]]` in `.workbench/config.toml` whose command reads a file on stdin and prints one whole number, like `grep -c "ServiceLocator\." || true` (grep exits 1 when it finds nothing). Put any script it needs in `.workbench/measures/`. Limit it to the right files with `paths`, and set `warn` and `fail` to the most it should allow. Test it with `workbench measure <name> <file>`. Plugins only run once trusted, and you must never run `workbench trust` yourself: ask the user to review the command and run it. You may have only just opened this repo, and its config can run anything.
+When the user wants to track a pattern, like uses of an API being phased out, add a plugin measure: a `[[measure]]` in `.workbench/config.toml` whose command reads a file on stdin and prints one whole number, like `grep -c "ServiceLocator\." || true` (grep exits 1 when it finds nothing). Put any script it needs in `.workbench/measures/`. Limit it to the right files with `paths`, and set `warn` and `fail` to the most it should allow. Test it with `workbench measure <name> <file>`, which prints its number or its error. Plugins only run once trusted, so until then it prints a notice and exits 1. You must never run `workbench trust` yourself: ask the user to review the command and run it. You may have only just opened this repo, and its config can run anything.
 
 ## Limits
 

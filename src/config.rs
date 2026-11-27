@@ -26,7 +26,7 @@ pub const DUPES_DRIFT_PERCENT: usize = 55;
 pub const DEFAULT_FILE: &str = include_str!("default_config.toml");
 
 /// The measures `workbench measure` runs itself, by the name it takes.
-const BUILT_IN_MEASURES: [&str; 3] = ["function-lines", "nesting-depth", "file-lines"];
+pub const BUILT_IN_MEASURES: [&str; 3] = ["function-lines", "nesting-depth", "file-lines"];
 
 /// Gitignore-style patterns for the paths a check skips: those every check
 /// skips, then those listed in its own `section`.
