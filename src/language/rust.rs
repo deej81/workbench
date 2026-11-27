@@ -47,11 +47,12 @@ impl Language for Rust {
 
     // An `else if` continues its chain rather than nesting in it.
     fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
-        let parent = node.parent().map(|parent| parent.kind());
+        // Finding a parent walks down from the root, so only kinds that need it do.
+        let parent = || node.parent().map(|parent| parent.kind());
         match node.kind() {
-            "if_expression" => parent != Some("else_clause"),
+            "if_expression" => parent() != Some("else_clause"),
             "match_expression" | "for_expression" | "while_expression" | "loop_expression" => true,
-            "closure_expression" => parent == Some("arguments"),
+            "closure_expression" => parent() == Some("arguments"),
             _ => false,
         }
     }

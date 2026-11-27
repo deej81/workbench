@@ -40,12 +40,13 @@ pub fn function_name<'t>(node: tree_sitter::Node<'t>, source: &'t [u8]) -> Optio
 
 // An `else if` continues its chain rather than nesting in it.
 pub fn opens_nesting(node: tree_sitter::Node) -> bool {
-    let parent = node.parent().map(|parent| parent.kind());
+    // Finding a parent walks down from the root, so only kinds that need it do.
+    let parent = || node.parent().map(|parent| parent.kind());
     match node.kind() {
-        "if_statement" => parent != Some("else_clause"),
+        "if_statement" => parent() != Some("else_clause"),
         "switch_statement" | "for_statement" | "for_in_statement" | "while_statement"
         | "do_statement" | "try_statement" => true,
-        kind => FUNCTIONS.contains(&kind) && parent == Some("arguments"),
+        kind => FUNCTIONS.contains(&kind) && parent() == Some("arguments"),
     }
 }
 
