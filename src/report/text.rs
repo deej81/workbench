@@ -27,6 +27,31 @@ pub fn report(report: &Report) -> String {
         );
     }
 
+    metrics(&mut text, report);
+    text.push_str("\n## Findings\n");
+    hotspots(&mut text, report);
+    getting_worse(&mut text, report);
+    let groups_cut = (report.groups.len() > TOP_FINDINGS).then(|| {
+        format!(
+            "{TOP_FINDINGS} of {} groups, {} duplicated lines; workbench dupes lists all",
+            report.groups.len(),
+            report.duplicated_lines()
+        )
+    });
+    dupes(
+        &mut text,
+        report.groups.iter().take(TOP_FINDINGS),
+        groups_cut,
+    );
+    if report.layout.iter().any(layout::Group::has_findings) {
+        text.push_str("\n### Layout: siblings laid out differently\n");
+        layout(&mut text, &report.layout);
+    }
+    plugin_errors(&mut text, &report.plugin_errors());
+    text
+}
+
+fn metrics(text: &mut String, report: &Report) {
     text.push_str("\n## Metrics\n");
     for section in &report.sections {
         let _ = writeln!(text, "\n### {}", section.name);
@@ -51,8 +76,9 @@ pub fn report(report: &Report) -> String {
             }
         }
     }
+}
 
-    text.push_str("\n## Findings\n");
+fn hotspots(text: &mut String, report: &Report) {
     let hotspots: Vec<_> = report.listed_hotspots().collect();
     if !hotspots.is_empty() {
         let _ = writeln!(
@@ -78,6 +104,9 @@ pub fn report(report: &Report) -> String {
             let _ = writeln!(text, "{TOP_FINDINGS} of {} hotspots", hotspots.len());
         }
     }
+}
+
+fn getting_worse(text: &mut String, report: &Report) {
     if !report.getting_worse.is_empty() {
         let _ = writeln!(
             text,
@@ -107,24 +136,6 @@ pub fn report(report: &Report) -> String {
             );
         }
     }
-    let groups_cut = (report.groups.len() > TOP_FINDINGS).then(|| {
-        format!(
-            "{TOP_FINDINGS} of {} groups, {} duplicated lines; workbench dupes lists all",
-            report.groups.len(),
-            report.duplicated_lines()
-        )
-    });
-    dupes(
-        &mut text,
-        report.groups.iter().take(TOP_FINDINGS),
-        groups_cut,
-    );
-    if report.layout.iter().any(layout::Group::has_findings) {
-        text.push_str("\n### Layout: siblings laid out differently\n");
-        layout(&mut text, &report.layout);
-    }
-    plugin_errors(&mut text, &report.plugin_errors());
-    text
 }
 
 /// Each sibling group with something laid out differently, and what it is.
@@ -182,48 +193,7 @@ pub fn file(report: &Report, file: &FileReport) -> String {
             format_score(report.hotspots[rank - 1].score())
         );
     }
-    if let Some(health) = file.health() {
-        let now = health.score.map_or("unscored".to_string(), format_score);
-        match file.lowest() {
-            Some((version, lowest)) => {
-                let commit = &report.commits[version.commit];
-                let _ = writeln!(
-                    text,
-                    "score       {now}, lowest {} on {} ({})",
-                    format_score(lowest),
-                    commit.date,
-                    &commit.id[..7]
-                );
-            }
-            None => {
-                let _ = writeln!(text, "score       {now}");
-            }
-        }
-        // As shown, so a run of scores that only differ past the decimal is one.
-        let mut trend: Vec<String> = file
-            .scores()
-            .map(|(_, score)| format_score(score))
-            .collect();
-        trend.dedup();
-        let shown = &trend[trend.len().saturating_sub(TREND_SCORES)..];
-        let cut = if trend.len() > TREND_SCORES {
-            "… "
-        } else {
-            ""
-        };
-        let versions = file.scores().count();
-        let plural = if versions == 1 { "" } else { "s" };
-        let _ = writeln!(
-            text,
-            "trend       {cut}{} over {versions} scored version{plural}",
-            shown.join(" → ")
-        );
-        let mut label = "over limits";
-        for line in scores::describe(&report.over_limits(health), false) {
-            let _ = writeln!(text, "{label:<12}{line}");
-            label = "";
-        }
-    }
+    score_history(&mut text, report, file);
     if let Some(first) = file.versions.first() {
         let _ = writeln!(
             text,
@@ -246,6 +216,53 @@ pub fn file(report: &Report, file: &FileReport) -> String {
         &report.plugin_errors_in(file.versions).collect::<Vec<_>>(),
     );
     text
+}
+
+/// The file's score now, its lowest and trend, and what costs it points.
+fn score_history(text: &mut String, report: &Report, file: &FileReport) {
+    let Some(health) = file.health() else {
+        return;
+    };
+    let now = health.score.map_or("unscored".to_string(), format_score);
+    match file.lowest() {
+        Some((version, lowest)) => {
+            let commit = &report.commits[version.commit];
+            let _ = writeln!(
+                text,
+                "score       {now}, lowest {} on {} ({})",
+                format_score(lowest),
+                commit.date,
+                &commit.id[..7]
+            );
+        }
+        None => {
+            let _ = writeln!(text, "score       {now}");
+        }
+    }
+    // As shown, so a run of scores that only differ past the decimal is one.
+    let mut trend: Vec<String> = file
+        .scores()
+        .map(|(_, score)| format_score(score))
+        .collect();
+    trend.dedup();
+    let shown = &trend[trend.len().saturating_sub(TREND_SCORES)..];
+    let cut = if trend.len() > TREND_SCORES {
+        "… "
+    } else {
+        ""
+    };
+    let versions = file.scores().count();
+    let plural = if versions == 1 { "" } else { "s" };
+    let _ = writeln!(
+        text,
+        "trend       {cut}{} over {versions} scored version{plural}",
+        shown.join(" → ")
+    );
+    let mut label = "over limits";
+    for line in scores::describe(&report.over_limits(health), false) {
+        let _ = writeln!(text, "{label:<12}{line}");
+        label = "";
+    }
 }
 
 /// `cut` says how many groups were left out, if any were.

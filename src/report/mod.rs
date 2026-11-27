@@ -200,38 +200,90 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let head_time = commits.last().map_or(0, |c| c.time);
     let hotspot_config = config::hotspots(root)?;
     let measures = config::measures(root)?;
-    let plugins: Vec<Rc<str>> = measures
-        .iter()
-        .filter(|(_, m)| matches!(m.command, config::Command::Script(_)))
-        .map(|(name, _)| name.as_str().into())
-        .collect();
     // Measured back from the HEAD commit rather than now, so the fixture reports
     // don't change as time passes.
     let window_start = head_time - hotspot_config.window_days as i64 * 24 * 60 * 60;
     let mut history = History::open(root, window_start)?;
-    let mut overall = Vec::with_capacity(commits.len());
-    let mut overall_scores = Vec::with_capacity(commits.len());
-    let mut totals: Vec<Vec<Option<usize>>> = plugins.iter().map(|_| Vec::new()).collect();
-    let mut by_language: Vec<Vec<Option<Summary>>> =
-        language::ALL.iter().map(|_| Vec::new()).collect();
-    let mut scores_by_language: Vec<Vec<Option<f64>>> =
-        language::ALL.iter().map(|_| Vec::new()).collect();
+    let mut points = Points::new(&measures, commits.len());
     let mut head = Vec::new();
     for commit in &commits {
         let files = history.file_measures(commit)?;
         let healths: Vec<Option<&Rc<Health>>> =
             files.iter().map(|(path, _)| history.health(path)).collect();
-        let measures: Vec<Measures> = files.iter().map(|(_, measures)| *measures).collect();
-        overall.push(Summary::new(&measures));
-        for (plugin, points) in plugins.iter().zip(&mut totals) {
-            points.push(total(plugin, &healths));
+        points.add(&files, &healths);
+        head = files;
+    }
+    let changes = history.changes().clone();
+    let versions = history.into_versions();
+    let hotspots = hotspots(head, &changes, &versions, hotspot_config, &measures);
+    let first_in_window = commits.partition_point(|c| c.time < window_start);
+    let (getting_worse, getting_better) = trends(&versions, first_in_window, &measures);
+    // Duplicates and layout come from the working tree rather than HEAD,
+    // because they reuse the same walks as `workbench dupes` and `layout`.
+    let groups = dupes::find(root)?;
+    let layout = layout::find(root)?;
+    let uncommitted = uncommitted(root, &groups, &versions);
+    let snippets = snippets(root, &groups);
+
+    Ok(Report {
+        name: root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        commits,
+        sections: points.into_sections(),
+        hotspot_config,
+        hotspots,
+        getting_worse,
+        getting_better,
+        groups,
+        layout,
+        measures,
+        changes,
+        versions,
+        uncommitted,
+        snippets,
+    })
+}
+
+/// Each section's metrics, a point per commit.
+struct Points {
+    overall: Vec<Option<Summary>>,
+    overall_scores: Vec<Option<f64>>,
+    totals: Vec<(Rc<str>, Vec<Option<usize>>)>,
+    by_language: Vec<Vec<Option<Summary>>>,
+    scores_by_language: Vec<Vec<Option<f64>>>,
+}
+
+impl Points {
+    fn new(measures: &BTreeMap<String, Measure>, commits: usize) -> Self {
+        let plugins = measures
+            .iter()
+            .filter(|(_, m)| matches!(m.command, config::Command::Script(_)))
+            .map(|(name, _)| (name.as_str().into(), Vec::with_capacity(commits)))
+            .collect();
+        Points {
+            overall: Vec::with_capacity(commits),
+            overall_scores: Vec::with_capacity(commits),
+            totals: plugins,
+            by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
+            scores_by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
         }
-        for (points, summary) in by_language.iter_mut().zip(stats::by_language(&files)) {
+    }
+
+    /// The files at one commit, with each one's health.
+    fn add(&mut self, files: &[(PathBuf, Measures)], healths: &[Option<&Rc<Health>>]) {
+        let measures: Vec<Measures> = files.iter().map(|(_, measures)| *measures).collect();
+        self.overall.push(Summary::new(&measures));
+        for (plugin, points) in &mut self.totals {
+            points.push(total(plugin, healths));
+        }
+        for (points, summary) in self.by_language.iter_mut().zip(stats::by_language(files)) {
             points.push(summary);
         }
         let mut overall_score = WeightedScore::default();
         let mut language_scores = vec![WeightedScore::default(); language::ALL.len()];
-        for ((path, measures), health) in files.iter().zip(&healths) {
+        for ((path, measures), health) in files.iter().zip(healths) {
             overall_score.add(measures, *health);
             let lang = language::for_path(path)
                 .and_then(|lang| language::ALL.iter().position(|l| l.name() == lang.name()));
@@ -239,24 +291,55 @@ pub fn gather(root: &Path) -> io::Result<Report> {
                 language_scores[i].add(measures, *health);
             }
         }
-        overall_scores.push(overall_score.mean());
-        for (points, score) in scores_by_language.iter_mut().zip(language_scores) {
+        self.overall_scores.push(overall_score.mean());
+        for (points, score) in self.scores_by_language.iter_mut().zip(language_scores) {
             points.push(score.mean());
         }
-        head = files;
     }
-    let changes = history.changes().clone();
-    let versions = history.into_versions();
+
+    /// All files first, then each language with the most files first.
+    fn into_sections(self) -> Vec<Section> {
+        let mut languages: Vec<Section> = language::ALL
+            .iter()
+            .zip(self.by_language)
+            .zip(self.scores_by_language)
+            .filter(|((_, points), _)| points.iter().any(Option::is_some))
+            .map(|((lang, points), scores)| Section {
+                name: lang.name(),
+                points,
+                scores,
+                totals: Vec::new(),
+            })
+            .collect();
+        languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
+        let mut sections = vec![Section {
+            name: "All files",
+            points: self.overall,
+            scores: self.overall_scores,
+            totals: self.totals,
+        }];
+        sections.extend(languages);
+        sections
+    }
+}
+
+fn hotspots(
+    head: Vec<(PathBuf, Measures)>,
+    changes: &HashMap<PathBuf, usize>,
+    versions: &HashMap<PathBuf, Vec<Version>>,
+    config: config::Hotspots,
+    measures: &BTreeMap<String, Measure>,
+) -> Vec<Hotspot> {
     let mut hotspots: Vec<Hotspot> = head
         .into_iter()
         .filter_map(|(path, _)| {
             let changes = *changes
                 .get(&path)
-                .filter(|&&changes| changes >= hotspot_config.min_changes)?;
+                .filter(|&&changes| changes >= config.min_changes)?;
             let health = versions.get(&path)?.last()?.health.as_ref()?;
             let score = health.score.filter(|&score| score < BEST_SCORE)?;
             Some(Hotspot {
-                causes: scores::over_limits(health, &measures),
+                causes: scores::over_limits(health, measures),
                 path,
                 health: score,
                 changes,
@@ -269,41 +352,32 @@ pub fn gather(root: &Path) -> io::Result<Report> {
             .total_cmp(&a.score())
             .then_with(|| a.path.cmp(&b.path))
     });
-    let first_in_window = commits.partition_point(|c| c.time < window_start);
+    hotspots
+}
+
+/// Files getting worse and better over the window, each most first.
+fn trends(
+    versions: &HashMap<PathBuf, Vec<Version>>,
+    first_in_window: usize,
+    measures: &BTreeMap<String, Measure>,
+) -> (Vec<Trend>, Vec<Trend>) {
     let (mut getting_worse, mut getting_better): (Vec<Trend>, Vec<Trend>) =
-        scores::trends(&versions, first_in_window, &measures)
+        scores::trends(versions, first_in_window, measures)
             .into_iter()
             .filter(|trend| trend.change().abs() >= MIN_SCORE_CHANGE)
             .partition(|trend| trend.change() < 0.0);
     getting_worse.sort_by(|a, b| a.change().total_cmp(&b.change()));
     getting_better.sort_by(|a, b| b.change().total_cmp(&a.change()));
-    // Duplicates and layout come from the working tree rather than HEAD,
-    // because they reuse the same walks as `workbench dupes` and `layout`.
-    let groups = dupes::find(root)?;
-    let layout = layout::find(root)?;
+    (getting_worse, getting_better)
+}
 
-    let mut languages: Vec<Section> = language::ALL
-        .iter()
-        .zip(by_language)
-        .zip(scores_by_language)
-        .filter(|((_, points), _)| points.iter().any(Option::is_some))
-        .map(|((lang, points), scores)| Section {
-            name: lang.name(),
-            points,
-            scores,
-            totals: Vec::new(),
-        })
-        .collect();
-    languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
-    let mut sections = vec![Section {
-        name: "All files",
-        points: overall,
-        scores: overall_scores,
-        totals: plugins.into_iter().zip(totals).collect(),
-    }];
-    sections.extend(languages);
-
-    let uncommitted = groups
+/// Measures of files with duplicate copies that aren't in HEAD yet.
+fn uncommitted(
+    root: &Path,
+    groups: &[Group],
+    versions: &HashMap<PathBuf, Vec<Version>>,
+) -> HashMap<PathBuf, Measures> {
+    groups
         .iter()
         .flat_map(|g| &g.copies)
         .filter(|copy| {
@@ -316,10 +390,13 @@ pub fn gather(root: &Path) -> io::Result<Report> {
             let measures = files::measure(&copy.path, &fs::read(root.join(&copy.path)).ok()?)?;
             Some((copy.path.clone(), measures))
         })
-        .collect();
+        .collect()
+}
 
+/// The code of the first few copies in each group, by fingerprint.
+fn snippets(root: &Path, groups: &[Group]) -> HashMap<u64, Vec<String>> {
     let mut sources: HashMap<&Path, String> = HashMap::new();
-    let snippets = groups
+    groups
         .iter()
         .map(|group| {
             let code = group
@@ -340,27 +417,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
                 .collect();
             (group.fingerprint, code)
         })
-        .collect();
-
-    Ok(Report {
-        name: root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        commits,
-        sections,
-        hotspot_config,
-        hotspots,
-        getting_worse,
-        getting_better,
-        groups,
-        layout,
-        measures,
-        changes,
-        versions,
-        uncommitted,
-        snippets,
-    })
+        .collect()
 }
 
 impl Section {
