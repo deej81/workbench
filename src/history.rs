@@ -422,6 +422,7 @@ mod tests {
                     lines,
                     complexity: 0,
                     longest_function: Some(0),
+                    nesting: Some(0),
                 },
             )
         };
@@ -470,6 +471,7 @@ mod tests {
                 lines,
                 complexity: 0,
                 longest_function: Some(0),
+                nesting: Some(0),
             }),
         };
         let expected = HashMap::from([

@@ -76,6 +76,18 @@ pub trait Language: Sync {
         false
     }
 
+    /// The name of the function `node` defines, if it has one.
+    fn function_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+        node.child_by_field_name("name")?.utf8_text(source).ok()
+    }
+
+    /// Whether `node` opens a level of control flow nesting, like a branch,
+    /// loop or closure passed inline. Only control flow counts, so markup and
+    /// literals laid out over many lines don't.
+    fn opens_nesting(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
+        false
+    }
+
     /// Whether `node` is test code inside a file that isn't otherwise a test.
     fn is_test_item(&self, _node: tree_sitter::Node, _source: &[u8]) -> bool {
         false

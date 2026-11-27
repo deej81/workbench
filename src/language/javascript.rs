@@ -27,6 +27,28 @@ pub const FUNCTIONS: &[&str] = &[
     "method_definition",
 ];
 
+// A function without a name of its own takes the one it's assigned to, like
+// `const parse = () => …` or `{ parse: () => … }`.
+pub fn function_name<'t>(node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+    let parent = node.parent();
+    let name = node
+        .child_by_field_name("name")
+        .or_else(|| parent?.child_by_field_name("name"))
+        .or_else(|| parent?.child_by_field_name("key"))?;
+    name.utf8_text(source).ok()
+}
+
+// An `else if` continues its chain rather than nesting in it.
+pub fn opens_nesting(node: tree_sitter::Node) -> bool {
+    let parent = node.parent().map(|parent| parent.kind());
+    match node.kind() {
+        "if_statement" => parent != Some("else_clause"),
+        "switch_statement" | "for_statement" | "for_in_statement" | "while_statement"
+        | "do_statement" | "try_statement" => true,
+        kind => FUNCTIONS.contains(&kind) && parent == Some("arguments"),
+    }
+}
+
 impl Language for JavaScript {
     fn name(&self) -> &'static str {
         "JavaScript"
@@ -57,5 +79,13 @@ impl Language for JavaScript {
 
     fn is_function(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
         FUNCTIONS.contains(&node.kind())
+    }
+
+    fn function_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+        function_name(node, source)
+    }
+
+    fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
+        opens_nesting(node)
     }
 }

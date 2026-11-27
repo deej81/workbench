@@ -45,6 +45,17 @@ impl Language for Rust {
         matches!(node.kind(), "function_item" | "closure_expression")
     }
 
+    // An `else if` continues its chain rather than nesting in it.
+    fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
+        let parent = node.parent().map(|parent| parent.kind());
+        match node.kind() {
+            "if_expression" => parent != Some("else_clause"),
+            "match_expression" | "for_expression" | "while_expression" | "loop_expression" => true,
+            "closure_expression" => parent == Some("arguments"),
+            _ => false,
+        }
+    }
+
     // Unit tests live beside the code, in items marked by an attribute among
     // the ones stacked before them.
     fn is_test_item(&self, node: tree_sitter::Node, source: &[u8]) -> bool {

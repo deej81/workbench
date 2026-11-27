@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use tree_sitter::{Node, Parser};
 
 use super::sql::is_sql;
+use super::values::{key_and_value, Values};
 use super::{Group, Leaves, Location};
 use crate::config;
 use crate::language::{self, Language};
@@ -83,14 +84,11 @@ struct Shape {
     with_values: u64,
     tokens: usize,
     nodes: usize,
-    bytes: usize,
-    literal_bytes: usize,
+    values: Values,
     /// A SQL literal.
     sql: bool,
     /// Has a SQL literal as a direct child, like a call's arguments.
     passes_sql: bool,
-    /// Every named leaf is a literal. Punctuation and keywords are unnamed.
-    values_only: bool,
     /// What a match arm's pattern matches, for the match to compare.
     pattern: Option<u64>,
     /// The method a match arm delegates to, for the match to compare.
@@ -107,25 +105,23 @@ struct Shape {
 impl Shape {
     /// The hash copies of this are grouped by.
     fn copy_hash(&self) -> u64 {
-        // Mostly values means data, and data with different values isn't a copy.
-        if self.literal_bytes * 100 >= self.bytes * config::DUPES_LITERAL_PERCENT {
+        // Data with different values isn't a copy.
+        if self.values.mostly() {
             self.with_values
         } else {
             self.hash
         }
     }
 
-    fn leaf(node: Node, text: &str, hashers: Hashers, literal_bytes: usize) -> Shape {
+    fn leaf(node: Node, text: &str, hashers: Hashers, literal: bool) -> Shape {
         Shape {
             hash: hashers.hasher.finish(),
             with_values: hashers.with_values.finish(),
             tokens: 1,
             nodes: 1,
-            bytes: text.len(),
-            literal_bytes,
+            values: Values::leaf(node, text, literal),
             sql: false,
             passes_sql: false,
-            values_only: !node.is_named(),
             pattern: None,
             delegates: None,
             names_list: !node.is_named(),
@@ -186,12 +182,10 @@ struct Interior<'t> {
     callee: Option<Node<'t>>,
     tokens: usize,
     nodes: usize,
-    bytes: usize,
-    literal_bytes: usize,
+    values: Values,
     inert_tokens: usize,
     passes_sql: bool,
     calls_sql: bool,
-    values_only: bool,
     names_list: bool,
     names: Vec<&'t str>,
     pattern_matches: Option<u64>,
@@ -199,7 +193,7 @@ struct Interior<'t> {
     arms_delegate_to: Vec<u64>,
     clauses: Option<Clauses<'t>>,
     filters: Vec<Vec<(Node<'t>, Shape)>>,
-    key_bytes: usize,
+    key_values: Option<Values>,
     value_is_data: bool,
     callee_drift: usize,
 }
@@ -207,7 +201,7 @@ struct Interior<'t> {
 impl<'t> Interior<'t> {
     fn new(node: Node<'t>, hashers: Hashers, lang: &dyn Language, in_contract: bool) -> Self {
         let kind = node.kind();
-        let value = node.child_by_field_name("value");
+        let (key, value) = key_and_value(node);
         Interior {
             node,
             hashers,
@@ -221,7 +215,7 @@ impl<'t> Interior<'t> {
                 .iter()
                 .find(|(pattern_kind, _)| *pattern_kind == kind)
                 .and_then(|(_, field)| node.child_by_field_name(field)),
-            key: value.and_then(|_| node.child_by_field_name("key")),
+            key,
             value,
             // A trait or interface fixes the signatures implementing it, so the
             // compiler keeps copies of them in step. Elsewhere they can drift.
@@ -232,12 +226,10 @@ impl<'t> Interior<'t> {
                 .or_else(|| node.child_by_field_name("target")),
             tokens: 0,
             nodes: 1,
-            bytes: 0,
-            literal_bytes: 0,
+            values: Values::none(),
             inert_tokens: 0,
             passes_sql: false,
             calls_sql: false,
-            values_only: true,
             names_list: true,
             names: Vec::new(),
             pattern_matches: None,
@@ -245,7 +237,7 @@ impl<'t> Interior<'t> {
             arms_delegate_to: Vec::new(),
             clauses: None,
             filters: vec![Vec::new()],
-            key_bytes: 0,
+            key_values: None,
             value_is_data: false,
             callee_drift: 0,
         }
@@ -256,24 +248,21 @@ impl<'t> Interior<'t> {
         shape.with_values.hash(&mut self.hashers.with_values);
         self.tokens += shape.tokens;
         self.nodes += shape.nodes;
-        self.bytes += shape.bytes;
-        self.literal_bytes += shape.literal_bytes;
+        self.values.add(shape.values);
         self.passes_sql |= shape.sql;
         self.calls_sql |= shape.passes_sql;
-        self.values_only &= shape.values_only;
         self.names_list &=
             shape.names_list && (shape.nodes == 1 || child.kind() == self.node.kind());
     }
 
-    // A key holding a value is a row of data, like `unit: "Zeichen"`, so
-    // the key counts as data too. A key holding code stays structure. The
-    // key still names a setting, like `validate_unique: false`, and code
-    // setting other options does something else, so it's compared even
-    // where values aren't.
+    // A key holding data still names a setting, like `validate_unique:
+    // false`, and code setting other options does something else, so it's
+    // compared even where values aren't.
     fn hash_key_holding_data(&mut self, source: &[u8]) {
         if let Some(key) = self.key.filter(|_| self.value_is_data) {
-            self.literal_bytes += self.key_bytes;
-            self.values_only = true;
+            if let Some(key_values) = self.key_values {
+                self.values.add_key_holding(key_values);
+            }
             let name = key.utf8_text(source).unwrap_or_default();
             self.hashers.hash(name);
         }
@@ -308,11 +297,9 @@ impl<'t> Interior<'t> {
             with_values: self.hashers.with_values.finish(),
             tokens: self.tokens,
             nodes: self.nodes,
-            bytes: self.bytes,
-            literal_bytes: self.literal_bytes,
+            values: self.values,
             sql: false,
             passes_sql: self.passes_sql,
-            values_only: self.values_only,
             pattern: self.pattern_matches,
             delegates: self.delegates,
             names_list: self.names_list,
@@ -338,7 +325,7 @@ impl<'a> Fingerprinter<'a> {
             return self.visit_literal(node, text, hashers);
         }
         if node.child_count() == 0 {
-            return Shape::leaf(node, text, hashers, 0);
+            return Shape::leaf(node, text, hashers, false);
         }
         let shape = self.visit_interior(node, text, hashers);
         if worth_reporting(MIN_TOKENS, shape.tokens, shape.inert_tokens) {
@@ -352,7 +339,7 @@ impl<'a> Fingerprinter<'a> {
         if self.lang.keywords().contains(&text) {
             hashers.hash(text);
         }
-        let mut shape = Shape::leaf(node, text, hashers, 0);
+        let mut shape = Shape::leaf(node, text, hashers, false);
         shape.names_list = true;
         shape
     }
@@ -367,9 +354,8 @@ impl<'a> Fingerprinter<'a> {
         if sql {
             hashers.hasher = hashers.with_values.clone();
         }
-        let mut shape = Shape::leaf(node, text, hashers, text.len());
+        let mut shape = Shape::leaf(node, text, hashers, true);
         shape.sql = sql;
-        shape.values_only = true;
         shape
     }
 
@@ -459,14 +445,14 @@ impl<'a> Fingerprinter<'a> {
             interior.pattern_matches = Some(matched);
             interior.delegates = method;
         }
-        if is_node(interior.body, child) && shape.values_only && shape.literal_bytes > 0 {
+        if is_node(interior.body, child) && shape.values.is_data() {
             interior.inert_tokens += shape.tokens - shape.inert_tokens;
         }
         if is_node(interior.key, child) {
-            interior.key_bytes = shape.bytes;
+            interior.key_values = Some(shape.values);
         }
         if is_node(interior.value, child) {
-            interior.value_is_data = shape.values_only && shape.literal_bytes > 0;
+            interior.value_is_data = shape.values.is_data();
         }
         if self.lang.identifiers().contains(&child.kind()) {
             interior

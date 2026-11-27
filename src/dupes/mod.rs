@@ -10,6 +10,9 @@ use fingerprint::fingerprint;
 
 mod fingerprint;
 mod sql;
+mod values;
+
+pub use values::values;
 
 // Enough to judge whether copies do the same thing, without big groups costing
 // many tokens.

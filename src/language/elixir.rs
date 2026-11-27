@@ -6,6 +6,10 @@ pub struct Elixir;
 
 const DEFINITIONS: &[&str] = &["def", "defp", "defmacro", "defmacrop"];
 
+const NESTING: &[&str] = &[
+    "if", "unless", "case", "cond", "with", "for", "receive", "try",
+];
+
 const FILTERS: &[&str] = &[
     "join",
     "inner_join",
@@ -99,6 +103,21 @@ impl Language for Elixir {
     // Each clause is measured on its own, since a reader takes them one at a time.
     fn is_function(&self, node: tree_sitter::Node, source: &[u8]) -> bool {
         node.kind() == "anonymous_function" || self.clause(node, source).is_some()
+    }
+
+    fn function_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+        Some(self.clause(node, source)?.0)
+    }
+
+    fn opens_nesting(&self, node: tree_sitter::Node, source: &[u8]) -> bool {
+        match node.kind() {
+            "call" => node
+                .child_by_field_name("target")
+                .and_then(|target| target.utf8_text(source).ok())
+                .is_some_and(|target| NESTING.contains(&target)),
+            "anonymous_function" => node.parent().is_some_and(|p| p.kind() == "arguments"),
+            _ => false,
+        }
     }
 
     // Only inside `from`, so options like `where:` passed elsewhere aren't taken

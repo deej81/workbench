@@ -42,4 +42,12 @@ impl Language for TypeScript {
     fn is_function(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
         javascript::FUNCTIONS.contains(&node.kind())
     }
+
+    fn function_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+        javascript::function_name(node, source)
+    }
+
+    fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
+        javascript::opens_nesting(node)
+    }
 }
