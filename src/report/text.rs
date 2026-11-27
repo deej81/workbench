@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use super::{format_value, FileReport, Report, TOP_FINDINGS};
+use super::{format_value, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS, TOP_FINDINGS};
 use crate::dupes::{self, Group};
 use crate::layout;
 use crate::stats::Summary;
@@ -76,6 +76,7 @@ pub fn report(report: &Report) -> String {
         text.push_str("\n### Layout: siblings laid out differently\n");
         layout(&mut text, &report.layout);
     }
+    plugin_errors(&mut text, &report.plugin_errors());
     text
 }
 
@@ -151,6 +152,12 @@ pub fn file(report: &Report, file: &FileReport) -> String {
         text.push_str("history     not committed yet\n");
     }
     dupes(&mut text, file.dupes.iter().copied(), None);
+    plugin_errors(
+        &mut text,
+        &report
+            .plugin_errors_in(file.path, file.versions)
+            .collect::<Vec<_>>(),
+    );
     text
 }
 
@@ -198,5 +205,29 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut
     }
     if let Some(cut) = cut {
         let _ = writeln!(text, "{cut}");
+    }
+}
+
+/// How many versions went unscored because a repo's own measure failed, and
+/// the first few, so a broken measure can be fixed.
+fn plugin_errors(text: &mut String, failures: &[PluginFailure]) {
+    if failures.is_empty() {
+        return;
+    }
+    let plural = if failures.len() == 1 { "" } else { "s" };
+    let _ = writeln!(text, "\n## {} plugin error{plural}", failures.len());
+    for failure in failures.iter().take(SHOWN_PLUGIN_ERRORS) {
+        let _ = writeln!(
+            text,
+            "- {} on {} at {} ({}): {}",
+            failure.error.measure,
+            failure.path.display(),
+            &failure.commit.id[..7],
+            failure.commit.date,
+            failure.error.message
+        );
+    }
+    if failures.len() > SHOWN_PLUGIN_ERRORS {
+        let _ = writeln!(text, "+{} more", failures.len() - SHOWN_PLUGIN_ERRORS);
     }
 }

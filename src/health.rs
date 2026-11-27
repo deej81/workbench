@@ -29,8 +29,18 @@ struct Applied {
 /// A file version's values for each measure applying to it, and its score.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Health {
-    pub score: f64,
+    /// `None` where a repo's own measure failed. Scoring without it would
+    /// treat the version as if the measure found nothing.
+    pub score: Option<f64>,
     pub readings: Vec<Reading>,
+    pub errors: Vec<PluginError>,
+}
+
+/// A repo's own measure that failed on a file version.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginError {
+    pub measure: Rc<str>,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -87,8 +97,9 @@ impl Engine {
         bytes: &[u8],
         measures: &files::Measures,
         functions: Option<&[Function]>,
-    ) -> io::Result<Health> {
+    ) -> Health {
         let mut readings = Vec::new();
+        let mut errors = Vec::new();
         for applied in &self.measures {
             let applies = applied
                 .paths
@@ -99,10 +110,20 @@ impl Engine {
             }
             let values = match &applied.measure.command {
                 Command::BuiltIn(built_in) => built_in_values(built_in, measures, functions),
-                Command::Script(command) => self
-                    .runner
-                    .run(&applied.name, command, path, bytes)?
-                    .map(Values::File),
+                // Recorded rather than returned, so one bad output in an old
+                // version doesn't stop every other file being measured.
+                Command::Script(command) => {
+                    match self.runner.run(&applied.name, command, path, bytes) {
+                        Ok(value) => value.map(Values::File),
+                        Err(err) => {
+                            errors.push(PluginError {
+                                measure: applied.name.clone(),
+                                message: err.to_string(),
+                            });
+                            None
+                        }
+                    }
+                }
             };
             let Some(values) = values else {
                 continue;
@@ -112,10 +133,11 @@ impl Engine {
                 values,
             });
         }
-        Ok(Health {
-            score: self.score(&readings),
+        Health {
+            score: errors.is_empty().then(|| self.score(&readings)),
             readings,
-        })
+            errors,
+        }
     }
 
     pub fn score(&self, readings: &[Reading]) -> f64 {
@@ -238,7 +260,7 @@ mod tests {
         engine.unwrap()
     }
 
-    fn evaluate(engine: &Engine, path: &str, source: &str) -> io::Result<Health> {
+    fn evaluate(engine: &Engine, path: &str, source: &str) -> Health {
         let path = Path::new(path);
         let functions = files::functions(path, source.as_bytes());
         let measures = files::measure_with(source.as_bytes(), functions.as_deref()).unwrap();
@@ -309,7 +331,6 @@ mod tests {
         let source = "fn a() {\n    b();\n}\n";
         let measured = |path| {
             evaluate(&engine, path, source)
-                .unwrap()
                 .readings
                 .into_iter()
                 .map(|reading| reading.measure.to_string())
@@ -319,9 +340,9 @@ mod tests {
         assert_eq!(measured("lib/a.rs"), ["file_lines"]);
         assert_eq!(measured("src/a.md"), ["file_lines"]);
 
-        let health = evaluate(&engine, "src/a.rs", source).unwrap();
+        let health = evaluate(&engine, "src/a.rs", source);
         // 3 lines is at fail for the file and two spans past warn for the function.
-        assert_eq!(health.score, 4.0);
+        assert_eq!(health.score, Some(4.0));
         assert_eq!(
             health.readings[1].values,
             Values::Functions(vec![FunctionValue {
@@ -343,7 +364,7 @@ mod tests {
   return Sizable;
 };
 "#;
-        let health = evaluate(&engine, "en.ts", locale).unwrap();
+        let health = evaluate(&engine, "en.ts", locale);
         let lengths = health
             .readings
             .iter()
@@ -353,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn measures_run_as_commands_are_not_supported_yet() {
+    fn a_failed_measure_leaves_the_version_unscored() {
         let config = r#"
             [[measure]]
             name = "locators"
@@ -361,12 +382,25 @@ mod tests {
             command = "scripts/count ServiceLocator"
             warn = 0
             fail = 5
+
+            [[measure]]
+            name = "file_lines"
+            about = "a"
+            command = "workbench measure file-lines"
+            warn = 0
+            fail = 1
         "#;
         let engine = engine("health-script", Some(config));
-        let err = evaluate(&engine, "a.cs", "ServiceLocator\n").unwrap_err();
-        assert!(
-            err.to_string().starts_with("[[measure]] locators:"),
-            "{err}"
+        let health = evaluate(&engine, "a.cs", "ServiceLocator\n");
+        assert_eq!(health.score, None);
+        assert_eq!(
+            health.readings,
+            [Reading {
+                measure: "file_lines".into(),
+                values: Values::File(1),
+            }]
         );
+        assert_eq!(health.errors.len(), 1);
+        assert_eq!(&*health.errors[0].measure, "locators");
     }
 }

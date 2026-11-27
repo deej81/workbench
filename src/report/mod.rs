@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::config;
 use crate::dupes::{self, Group};
 use crate::files::{self, Measures};
+use crate::health::PluginError;
 use crate::history::{self, Commit, History, Version};
 use crate::language;
 use crate::layout;
@@ -21,6 +22,8 @@ pub const TOP_FINDINGS: usize = 5;
 pub const SHOWN_FINDINGS: usize = 25;
 // Enough to compare by eye; groups with dozens of copies would swamp the page.
 pub const SHOWN_COPIES: usize = 4;
+// Enough to tell one broken measure from many, without one listing them all.
+pub const SHOWN_PLUGIN_ERRORS: usize = 3;
 
 pub struct Metric {
     pub html_label: &'static str,
@@ -115,6 +118,14 @@ impl Hotspot {
     pub fn score(&self) -> usize {
         self.complexity * self.changes
     }
+}
+
+/// A repo's own measure that failed on a file version, which is left unscored.
+pub struct PluginFailure<'a> {
+    pub path: &'a Path,
+    /// Where the version was first seen.
+    pub commit: &'a Commit,
+    pub error: &'a PluginError,
 }
 
 /// What the report knows about one file at HEAD.
@@ -314,6 +325,33 @@ impl Report {
                 .iter()
                 .filter(|g| g.copies.iter().any(|c| c.path == *path))
                 .collect(),
+        })
+    }
+
+    /// Every repo measure that failed on a version of a file, files in path
+    /// order and each oldest first.
+    pub fn plugin_errors(&self) -> Vec<PluginFailure<'_>> {
+        let mut paths: Vec<&PathBuf> = self.versions.keys().collect();
+        paths.sort();
+        paths
+            .into_iter()
+            .flat_map(|path| self.plugin_errors_in(path, &self.versions[path]))
+            .collect()
+    }
+
+    pub fn plugin_errors_in<'a>(
+        &'a self,
+        path: &'a Path,
+        versions: &'a [Version],
+    ) -> impl Iterator<Item = PluginFailure<'a>> {
+        versions.iter().flat_map(move |version| {
+            version.health.iter().flat_map(move |health| {
+                health.errors.iter().map(move |error| PluginFailure {
+                    path,
+                    commit: &self.commits[version.commit],
+                    error,
+                })
+            })
         })
     }
 

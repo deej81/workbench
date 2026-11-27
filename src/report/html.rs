@@ -4,7 +4,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::{format_value, FileReport, Hotspot, Report, SHOWN_FINDINGS};
+use super::{
+    format_value, FileReport, Hotspot, PluginFailure, Report, SHOWN_FINDINGS, SHOWN_PLUGIN_ERRORS,
+};
 use crate::config;
 use crate::dupes::Group;
 use crate::files::Measures;
@@ -163,7 +165,38 @@ fn render(report: &Report, links: &Links) -> String {
             "<div class=\"panel\" id=\"panel-{id}\">\n{panel}</div>"
         );
     }
+    html.push_str(&plugin_errors(&report.plugin_errors()));
     page(&format!("{name} · workbench"), &html)
+}
+
+/// How many versions went unscored because a repo's own measure failed, and
+/// the first few, so a broken measure can be fixed.
+fn plugin_errors(failures: &[PluginFailure]) -> String {
+    if failures.is_empty() {
+        return String::new();
+    }
+    let plural = if failures.len() == 1 { "" } else { "s" };
+    let mut html = format!("<h2>{} plugin error{plural}</h2>\n<ul>\n", failures.len());
+    for failure in failures.iter().take(SHOWN_PLUGIN_ERRORS) {
+        let _ = writeln!(
+            html,
+            "<li>{} on {} at {} ({}): {}</li>",
+            escape(&failure.error.measure),
+            escape(&failure.path.to_string_lossy()),
+            &failure.commit.id[..7],
+            failure.commit.date,
+            escape(&failure.error.message)
+        );
+    }
+    if failures.len() > SHOWN_PLUGIN_ERRORS {
+        let _ = writeln!(
+            html,
+            "<li>+{} more</li>",
+            failures.len() - SHOWN_PLUGIN_ERRORS
+        );
+    }
+    html.push_str("</ul>\n");
+    html
 }
 
 fn tab(id: &str, label: &str, count: Option<usize>, checked: bool) -> String {

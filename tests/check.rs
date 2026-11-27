@@ -202,3 +202,44 @@ fn report_help_lists_the_options() {
         "{out}"
     );
 }
+
+#[test]
+fn report_lists_measures_that_failed_and_carries_on() {
+    let dir = repo("report-plugin-errors");
+    let config = r#"
+[[measure]]
+name = "locators"
+about = "Hides dependencies."
+command = "scripts/count ServiceLocator"
+warn = 0
+fail = 5
+"#;
+    fs::create_dir_all(dir.join(".workbench")).unwrap();
+    fs::write(dir.join(".workbench/config.toml"), config).unwrap();
+    for name in ["a", "b", "c", "d"] {
+        fs::write(dir.join(format!("{name}.rs")), TOTAL).unwrap();
+    }
+    commit_all(&dir);
+
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+            .args(args)
+            .current_dir(&dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let report = run(&["report", "--text"]);
+    assert!(
+        report.contains("\n## 4 plugin errors\n- locators on a.rs at "),
+        "{report}"
+    );
+    assert!(report.ends_with("+1 more\n"), "{report}");
+    let file = run(&["file", "b.rs"]);
+    assert!(
+        file.contains("\n## 1 plugin error\n- locators on b.rs at "),
+        "{file}"
+    );
+}

@@ -178,7 +178,7 @@ impl History {
             Some(measures) => {
                 let health = self
                     .engine
-                    .evaluate(path, &bytes, &measures, functions.as_deref())?;
+                    .evaluate(path, &bytes, &measures, functions.as_deref());
                 Some((measures, Rc::new(health)))
             }
             None => None,
@@ -495,8 +495,8 @@ mod tests {
 
         let versions = history.into_versions();
         let health = |path: &str| versions[Path::new(path)][0].health.clone().unwrap();
-        assert_eq!(health("src/a.rs").score, 8.0);
-        assert_eq!(health("lib/a.rs").score, 10.0);
+        assert_eq!(health("src/a.rs").score, Some(8.0));
+        assert_eq!(health("lib/a.rs").score, Some(10.0));
         assert!(health("lib/a.rs").readings.is_empty());
     }
 
@@ -547,12 +547,13 @@ mod tests {
                     values,
                 };
                 Rc::new(Health {
-                    score: 10.0,
+                    score: Some(10.0),
                     readings: vec![
                         reading("file_lines", Values::File(lines)),
                         reading("function_lines", Values::Functions(Vec::new())),
                         reading("nesting_depth", Values::Functions(Vec::new())),
                     ],
+                    errors: Vec::new(),
                 })
             }),
         };
