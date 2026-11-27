@@ -103,9 +103,16 @@ impl Engine {
             .map(|applied| &applied.measure)
     }
 
-    /// `functions` and `measures` are the file's own, so built-ins reuse the
-    /// parse they came from.
-    pub fn evaluate(
+    /// A file version's measures and health, both from one parse, or `None`
+    /// where it's binary.
+    pub fn measure_file(&self, path: &Path, bytes: &[u8]) -> Option<(files::Measures, Health)> {
+        let functions = files::functions(path, bytes);
+        let measures = files::measure_with(bytes, functions.as_deref())?;
+        let health = self.evaluate(path, bytes, &measures, functions.as_deref());
+        Some((measures, health))
+    }
+
+    fn evaluate(
         &self,
         path: &Path,
         bytes: &[u8],
@@ -114,38 +121,27 @@ impl Engine {
     ) -> Health {
         let mut readings = Vec::new();
         let mut errors = Vec::new();
-        for applied in &self.measures {
-            let applies = applied
-                .paths
-                .as_ref()
-                .is_none_or(|paths| paths.matched_path_or_any_parents(path, false).is_ignore());
-            if !applies {
-                continue;
-            }
+        for applied in self.measures.iter().filter(|applied| applied.applies(path)) {
             let values = match &applied.measure.command {
                 Command::BuiltIn(built_in) => built_in_values(built_in, measures, functions),
                 // Recorded rather than returned, so one bad output in an old
                 // version doesn't stop every other file being measured.
-                Command::Script(command) => {
-                    match self.runner.run(&applied.name, command, path, bytes) {
-                        Ok(value) => value.map(Values::File),
-                        Err(err) => {
-                            errors.push(PluginError {
-                                measure: applied.name.clone(),
-                                message: err.to_string(),
-                            });
-                            None
-                        }
-                    }
-                }
+                Command::Script(command) => self
+                    .runner
+                    .run(&applied.name, command, path, bytes)
+                    .unwrap_or_else(|err| {
+                        errors.push(PluginError {
+                            measure: applied.name.clone(),
+                            message: err.to_string(),
+                        });
+                        None
+                    })
+                    .map(Values::File),
             };
-            let Some(values) = values else {
-                continue;
-            };
-            readings.push(Reading {
+            readings.extend(values.map(|values| Reading {
                 measure: applied.name.clone(),
                 values,
-            });
+            }));
         }
         Health {
             score: errors.is_empty().then(|| self.score(&readings)),
@@ -169,6 +165,14 @@ impl Engine {
             })
             .sum();
         (BEST_SCORE - cost).max(WORST_SCORE)
+    }
+}
+
+impl Applied {
+    fn applies(&self, path: &Path) -> bool {
+        self.paths
+            .as_ref()
+            .is_none_or(|paths| paths.matched_path_or_any_parents(path, false).is_ignore())
     }
 }
 
@@ -256,10 +260,10 @@ mod tests {
     }
 
     fn evaluate(engine: &Engine, path: &str, source: &str) -> Health {
-        let path = Path::new(path);
-        let functions = files::functions(path, source.as_bytes());
-        let measures = files::measure_with(source.as_bytes(), functions.as_deref()).unwrap();
-        engine.evaluate(path, source.as_bytes(), &measures, functions.as_deref())
+        engine
+            .measure_file(Path::new(path), source.as_bytes())
+            .unwrap()
+            .1
     }
 
     fn function_lines(values: &[usize]) -> Vec<Reading> {
@@ -368,8 +372,9 @@ mod tests {
         assert_eq!(lengths, Some(&Values::Functions(Vec::new())));
     }
 
-    #[test]
-    fn a_failed_plugin_leaves_the_version_unscored_and_an_untrusted_one_is_skipped() {
+    /// An engine with a plugin that prints something other than a number,
+    /// trusted in its own trust file, or not.
+    fn plugin_engine(name: &str, trusted: bool) -> Engine {
         let config = r#"
             [[measure]]
             name = "locators"
@@ -385,40 +390,46 @@ mod tests {
             warn = 0
             fail = 1
         "#;
-        let dir =
-            std::env::temp_dir().join(format!("workbench-health-plugin-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("workbench-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join(".workbench")).unwrap();
         fs::write(dir.join(".workbench/config.toml"), config).unwrap();
         let measures = config::measures(&dir).unwrap();
-        let engine = |trusted: bool| {
-            let mut trust = plugins::Trust::load_from(dir.join(".state/trusted")).unwrap();
-            if trusted {
-                trust.trust(&dir, &measures).unwrap();
-            }
-            let runner = Runner::open(&dir, trust).unwrap();
-            Engine::with_runner(&dir, measures.clone(), runner).unwrap()
-        };
-        let untrusted = evaluate(&engine(false), "a.cs", "ServiceLocator\n");
-        let failed = evaluate(&engine(true), "a.cs", "ServiceLocator\n");
-        fs::remove_dir_all(&dir).unwrap();
+        let mut trust = plugins::Trust::load_from(dir.join(".state/trusted")).unwrap();
+        if trusted {
+            trust.trust(&dir, &measures).unwrap();
+        }
+        let runner = Runner::open(&dir, trust).unwrap();
+        Engine::with_runner(&dir, measures, runner).unwrap()
+    }
 
-        let file_lines = [Reading {
+    fn file_lines() -> [Reading; 1] {
+        [Reading {
             measure: "file_lines".into(),
             values: Values::File(1),
-        }];
-        assert_eq!(untrusted.score, Some(8.0));
-        assert_eq!(untrusted.readings, file_lines);
-        assert!(untrusted.errors.is_empty());
-        assert_eq!(failed.score, None);
-        assert_eq!(failed.readings, file_lines);
-        assert_eq!(failed.errors.len(), 1);
+        }]
+    }
+
+    #[test]
+    fn an_untrusted_plugin_is_skipped() {
+        let health = evaluate(&plugin_engine("health-untrusted", false), "a.cs", "a\n");
+        assert_eq!(health.score, Some(8.0));
+        assert_eq!(health.readings, file_lines());
+        assert!(health.errors.is_empty());
+    }
+
+    #[test]
+    fn a_failed_plugin_leaves_the_version_unscored() {
+        let health = evaluate(&plugin_engine("health-failed", true), "a.cs", "a\n");
+        assert_eq!(health.score, None);
+        assert_eq!(health.readings, file_lines());
+        assert_eq!(health.errors.len(), 1);
         assert!(
-            failed.errors[0]
+            health.errors[0]
                 .message
                 .starts_with("measure locators on a.cs:"),
             "{}",
-            failed.errors[0].message
+            health.errors[0].message
         );
     }
 }

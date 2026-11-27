@@ -11,22 +11,40 @@ description: Check code quality in this repo with the workbench CLI, which finds
 
 Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only problems your changes introduced, not ones that were already there. On a branch, pass `--base main` to check everything since the branch started.
 
-- Exit 0: nothing introduced. Carry on.
+- Exit 0: no problems introduced. There may still be warnings, listed on stdout.
 - Exit 1: problems found, listed on stdout.
-- Exit 2: workbench couldn't run, such as a bad `--base`. The error is on stderr.
+- Exit 2: workbench couldn't run, such as a bad `--base` or a plugin measure that failed. The error is on stderr.
 
-Each finding is currently duplicated code:
+A problem is duplicated code, or a measure in `.workbench/config.toml` your changes took over its `fail` limit, or made worse where it already was:
 
 ```
 Duplicated code
   new       src/billing.rs:40-58
   existing  src/orders.rs:12-30
   differs in: invoice / order, Invoice.total / Order.total
+
+src/report/mod.rs  health 6.7 -> 5.8
+  Long function (fail)
+    src/report/mod.rs:152-262  gather
+    124 lines (fail 80), was 106
+    Split it into steps that each have a name.
 ```
 
 `new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
 
 Duplication is fine when the copies can drift apart without anything breaking, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
+
+A file's health is its score from 1 to 10 before and after your changes, lowered by every value over a `warn` limit. Function length is a function's own lines, leaving out functions nested in it, and nesting counts control flow, not indentation. Fix a failure the way its last line says, and run `check` again. Code that was over a limit before and that you didn't touch isn't reported.
+
+Warnings follow the problems, for code your changes took over `warn`, or made worse where it already was:
+
+```
+Warning: long function
+  src/report/html.rs:502-576  chart
+  75 lines (warn 40), was 70
+```
+
+They don't fail the check.
 
 ## When asked what to refactor
 

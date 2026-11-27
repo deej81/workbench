@@ -257,3 +257,133 @@ fail = 5
         "{file}"
     );
 }
+
+// Low limits keep the functions short: over warn above 3 lines, and over
+// fail above 9.
+const SHORT_FUNCTIONS: &str = r#"
+[[measure]]
+name = "function_lines"
+about = "a"
+command = "workbench measure function-lines"
+warn = 3
+fail = 9
+"#;
+
+/// A function `lines` long.
+fn function(name: &str, lines: usize) -> String {
+    format!("fn {name}() {{\n{}}}\n", "    a();\n".repeat(lines - 2))
+}
+
+fn health_repo(name: &str, files: &[(&str, String)]) -> PathBuf {
+    let dir = repo(name);
+    fs::create_dir_all(dir.join(".workbench")).unwrap();
+    fs::write(dir.join(".workbench/config.toml"), SHORT_FUNCTIONS).unwrap();
+    for (path, source) in files {
+        fs::write(dir.join(path), source).unwrap();
+    }
+    commit_all(&dir);
+    dir
+}
+
+#[test]
+fn fails_a_function_taken_over_fail_and_leaves_untouched_ones() {
+    let before = function("f", 4) + "\n" + &function("g", 8);
+    let dir = health_repo("check-health-fail", &[("a.rs", before)]);
+    fs::write(
+        dir.join("a.rs"),
+        function("f", 10) + "\n" + &function("g", 8),
+    )
+    .unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            1,
+            "\
+1 problem introduced since HEAD
+
+a.rs  health 8 -> 6
+  Long function (fail)
+    a.rs:1-10  f
+    10 lines (fail 9), was 4
+    Split it into steps that each have a name.
+"
+        )
+    );
+}
+
+#[test]
+fn warns_of_code_over_warn_or_made_worse_and_passes() {
+    let dir = health_repo("check-health-warn", &[("a.rs", function("g", 8))]);
+    fs::write(
+        dir.join("a.rs"),
+        function("g", 9) + "\n" + &function("h", 5),
+    )
+    .unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            0,
+            "\
+No problems introduced since HEAD.
+
+Warning: long function
+  a.rs:1-9  g
+  9 lines (warn 3), was 8
+
+Warning: long function
+  a.rs:11-15  h
+  5 lines (warn 3)
+"
+        )
+    );
+}
+
+#[test]
+fn a_new_file_has_no_health_before() {
+    let dir = health_repo("check-health-new", &[("a.rs", function("f", 3))]);
+    fs::write(dir.join("b.rs"), function("f", 10)).unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(code, 1);
+    assert!(out.contains("\nb.rs  health 7.7\n"), "{out}");
+    assert!(out.contains("    10 lines (fail 9)\n"), "{out}");
+}
+
+#[test]
+fn a_plugin_error_stops_the_check() {
+    let config = r#"
+[[measure]]
+name = "broken"
+about = "a"
+command = "echo many"
+warn = 0
+fail = 5
+"#;
+    let dir = repo("check-health-plugin");
+    fs::create_dir_all(dir.join(".workbench")).unwrap();
+    fs::write(dir.join(".workbench/config.toml"), config).unwrap();
+    commit_all(&dir);
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+
+    let workbench = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_workbench"))
+            .args(args)
+            .current_dir(&dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("XDG_STATE_HOME", dir.join(".state"))
+            .output()
+            .unwrap()
+    };
+    assert!(workbench(&["trust"]).status.success());
+    let output = workbench(&["check"]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.starts_with("workbench: measure broken on a.rs: "),
+        "{stderr}"
+    );
+}

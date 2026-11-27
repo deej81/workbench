@@ -173,16 +173,10 @@ impl History {
             return Ok(measured.clone());
         }
         let bytes = self.blobs.read(blob)?;
-        let functions = files::functions(path, &bytes);
-        let measured = match files::measure_with(&bytes, functions.as_deref()) {
-            Some(measures) => {
-                let health = self
-                    .engine
-                    .evaluate(path, &bytes, &measures, functions.as_deref());
-                Some((measures, Rc::new(health)))
-            }
-            None => None,
-        };
+        let measured = self
+            .engine
+            .measure_file(path, &bytes)
+            .map(|(measures, health)| (measures, Rc::new(health)));
         self.measured
             .entry(path.to_path_buf())
             .or_default()
@@ -284,7 +278,7 @@ fn removed_lines(root: &Path, from: &str, to: &str) -> io::Result<HashMap<PathBu
         .collect())
 }
 
-fn is_hidden(path: &Path) -> bool {
+pub fn is_hidden(path: &Path) -> bool {
     path.components()
         .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
 }
