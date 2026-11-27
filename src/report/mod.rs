@@ -122,7 +122,6 @@ impl Hotspot {
 
 /// A repo's own measure that failed on a file version, which is left unscored.
 pub struct PluginFailure<'a> {
-    pub path: &'a Path,
     /// Where the version was first seen.
     pub commit: &'a Commit,
     pub error: &'a PluginError,
@@ -335,19 +334,17 @@ impl Report {
         paths.sort();
         paths
             .into_iter()
-            .flat_map(|path| self.plugin_errors_in(path, &self.versions[path]))
+            .flat_map(|path| self.plugin_errors_in(&self.versions[path]))
             .collect()
     }
 
     pub fn plugin_errors_in<'a>(
         &'a self,
-        path: &'a Path,
         versions: &'a [Version],
     ) -> impl Iterator<Item = PluginFailure<'a>> {
         versions.iter().flat_map(move |version| {
             version.health.iter().flat_map(move |health| {
                 health.errors.iter().map(move |error| PluginFailure {
-                    path,
                     commit: &self.commits[version.commit],
                     error,
                 })

@@ -180,12 +180,10 @@ fn plugin_errors(failures: &[PluginFailure]) -> String {
     for failure in failures.iter().take(SHOWN_PLUGIN_ERRORS) {
         let _ = writeln!(
             html,
-            "<li>{} on {} at {} ({}): {}</li>",
-            escape(&failure.error.measure),
-            escape(&failure.path.to_string_lossy()),
+            "<li>{} (at {}, {})</li>",
+            escape(&failure.error.message),
             &failure.commit.id[..7],
-            failure.commit.date,
-            escape(&failure.error.message)
+            failure.commit.date
         );
     }
     if failures.len() > SHOWN_PLUGIN_ERRORS {

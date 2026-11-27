@@ -244,7 +244,8 @@ mod plugins {
             _bytes: &[u8],
         ) -> io::Result<Option<usize>> {
             Err(io::Error::other(format!(
-                "[[measure]] {name}: measures run as commands aren't supported yet"
+                "measure {name} on {}: measures run as commands aren't supported yet",
+                _path.display()
             )))
         }
     }

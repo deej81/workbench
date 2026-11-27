@@ -154,9 +154,7 @@ pub fn file(report: &Report, file: &FileReport) -> String {
     dupes(&mut text, file.dupes.iter().copied(), None);
     plugin_errors(
         &mut text,
-        &report
-            .plugin_errors_in(file.path, file.versions)
-            .collect::<Vec<_>>(),
+        &report.plugin_errors_in(file.versions).collect::<Vec<_>>(),
     );
     text
 }
@@ -219,12 +217,10 @@ fn plugin_errors(text: &mut String, failures: &[PluginFailure]) {
     for failure in failures.iter().take(SHOWN_PLUGIN_ERRORS) {
         let _ = writeln!(
             text,
-            "- {} on {} at {} ({}): {}",
-            failure.error.measure,
-            failure.path.display(),
+            "- {} (at {}, {})",
+            failure.error.message,
             &failure.commit.id[..7],
-            failure.commit.date,
-            failure.error.message
+            failure.commit.date
         );
     }
     if failures.len() > SHOWN_PLUGIN_ERRORS {

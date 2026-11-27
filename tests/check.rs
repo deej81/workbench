@@ -233,13 +233,13 @@ fail = 5
     };
     let report = run(&["report", "--text"]);
     assert!(
-        report.contains("\n## 4 plugin errors\n- locators on a.rs at "),
+        report.contains("\n## 4 plugin errors\n- measure locators on a.rs: "),
         "{report}"
     );
     assert!(report.ends_with("+1 more\n"), "{report}");
     let file = run(&["file", "b.rs"]);
     assert!(
-        file.contains("\n## 1 plugin error\n- locators on b.rs at "),
+        file.contains("\n## 1 plugin error\n- measure locators on b.rs: "),
         "{file}"
     );
 }
