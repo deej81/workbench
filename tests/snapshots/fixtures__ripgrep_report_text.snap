@@ -57,7 +57,7 @@ score             10.0 → 9.3
                           file_lines: 8153
                           function_lines: test_in_in0 105, test_context 92
    54.0     1.0        6  crates/core/flags/hiargs.rs
-                          function_lines: from_low_args 202, matcher_rust 54
+                          function_lines: from_low_args 202, from_low_args 79
                           file_lines: 1658
    50.0     2.9        7  crates/globset/src/lib.rs
                           file_lines: 1462

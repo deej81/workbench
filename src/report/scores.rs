@@ -71,13 +71,13 @@ pub fn listed(path: &Path, health: Option<&Health>, measures: &BTreeMap<String, 
 pub fn over_limits(health: &Health, measures: &BTreeMap<String, Measure>) -> Vec<Cause> {
     let mut causes: Vec<Cause> = costs(health, measures)
         .into_iter()
-        .filter(|(_, (_, cost))| *cost > 0.0)
-        .map(|((measure, function), (value, cost))| Cause {
+        .filter(|(_, costing)| costing.cost > 0.0)
+        .map(|((measure, _), costing)| Cause {
             measure,
-            function,
+            function: costing.function,
             from: None,
-            to: Some(value),
-            cost,
+            to: Some(costing.value),
+            cost: costing.cost,
         })
         .collect();
     sort(&mut causes);
@@ -93,14 +93,13 @@ fn moved(before: &Health, after: &Health, measures: &BTreeMap<String, Measure>) 
     let mut causes: Vec<Cause> = keys
         .into_iter()
         .filter_map(|key| {
-            let (from, from_cost) = before.get(key).map_or((None, 0.0), |(v, c)| (Some(*v), *c));
-            let (to, to_cost) = after.get(key).map_or((None, 0.0), |(v, c)| (Some(*v), *c));
-            let cost = to_cost - from_cost;
+            let (was, now) = (before.get(key), after.get(key));
+            let cost = now.map_or(0.0, |c| c.cost) - was.map_or(0.0, |c| c.cost);
             (cost != 0.0).then(|| Cause {
                 measure: key.0.clone(),
-                function: key.1.clone(),
-                from,
-                to,
+                function: now.or(was).and_then(|c| c.function.clone()),
+                from: was.map(|c| c.value),
+                to: now.map(|c| c.value),
                 cost,
             })
         })
@@ -122,35 +121,46 @@ fn sort(causes: &mut [Cause]) {
     });
 }
 
-type Key = (Rc<str>, Option<String>);
+/// A function by `health::by_name`, so the report pairs functions across
+/// versions as check does. `None` for a value of the whole file.
+type Key = (Rc<str>, Option<(Option<String>, usize)>);
+
+struct Costing {
+    value: usize,
+    cost: f64,
+    /// The function as shown: its name, or its first line where it has none.
+    function: Option<String>,
+}
 
 /// Each reading's value and its cost to the score, by measure and function.
-fn costs(health: &Health, measures: &BTreeMap<String, Measure>) -> BTreeMap<Key, (usize, f64)> {
-    let mut costs: BTreeMap<Key, (usize, f64)> = BTreeMap::new();
+fn costs(health: &Health, measures: &BTreeMap<String, Measure>) -> BTreeMap<Key, Costing> {
+    let mut costs = BTreeMap::new();
     for reading in &health.readings {
         let Some(measure) = measures.get(&*reading.measure) else {
             continue;
         };
-        let mut add = |function: Option<String>, value: usize| {
-            let cost = health::cost(measure, value);
-            let entry = costs
-                .entry((reading.measure.clone(), function))
-                .or_insert((value, cost));
-            // Functions sharing a name, like Elixir clauses, are matched across
-            // versions by name, so the worst stands for them all.
-            if cost > entry.1 {
-                *entry = (value, cost);
-            }
+        let costing = |value: usize, function: Option<String>| Costing {
+            value,
+            cost: health::cost(measure, value),
+            function,
         };
         match &reading.values {
-            Values::File(value) => add(None, *value),
+            Values::File(value) => {
+                costs.insert((reading.measure.clone(), None), costing(*value, None));
+            }
             Values::Functions(functions) => {
-                for function in functions {
-                    let name = function
-                        .name
-                        .clone()
-                        .unwrap_or_else(|| format!("(line {})", function.lines.start()));
-                    add(Some(name), function.value);
+                for ((name, nth), function) in health::by_name(functions) {
+                    let shown = name.map_or_else(
+                        || format!("(line {})", function.lines.start()),
+                        str::to_string,
+                    );
+                    costs.insert(
+                        (
+                            reading.measure.clone(),
+                            Some((name.map(str::to_string), nth)),
+                        ),
+                        costing(function.value, Some(shown)),
+                    );
                 }
             }
         }
@@ -442,6 +452,25 @@ mod tests {
         assert_eq!(trends.len(), 1);
         assert_eq!(trends[0].path, Path::new("Service.cs"));
         assert_eq!(describe(&trends[0].causes, true), ["locator: 0 → 5"]);
+    }
+
+    #[test]
+    fn an_unnamed_function_that_moved_pairs_with_itself() {
+        let trends = trends_of(
+            vec![(
+                "a.test.ts",
+                vec![
+                    version(0, Some(9.0), Some(100), &[(None, 50)]),
+                    version(3, Some(8.0), Some(100), &[(Some("setup"), 10), (None, 60)]),
+                ],
+            )],
+            2,
+        );
+
+        assert_eq!(
+            describe(&trends[0].causes, true),
+            ["function_lines: (line 2) 50 → 60"]
+        );
     }
 
     #[test]
