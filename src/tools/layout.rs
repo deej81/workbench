@@ -14,6 +14,11 @@ use std::path::{Path, PathBuf};
 
 use crate::files::{self, Check};
 use crate::git::{self, Blobs};
+use crate::tools::reviewed::Review;
+
+mod reviewed;
+
+pub use reviewed::{drop_reviewed, reviews};
 
 /// Fewer shared roles than this is a coincidence of naming, like `accounts` and
 /// `countdown` both having a context module and a test.
@@ -47,6 +52,7 @@ pub struct Scattered {
     pub kind: String,
     /// Each role with the siblings that have it.
     pub places: Vec<(String, Vec<String>)>,
+    pub review: Review,
 }
 
 /// A role most siblings have and some don't.
@@ -55,6 +61,7 @@ pub struct Gap {
     pub missing: Vec<String>,
     /// A sibling's file in this role, to show what's meant.
     pub example: PathBuf,
+    pub review: Review,
 }
 
 pub fn find(root: &Path) -> io::Result<Vec<Group>> {
@@ -111,6 +118,7 @@ pub fn groups(paths: &[PathBuf]) -> Vec<Group> {
         .into_iter()
         .filter_map(|siblings| group(siblings, &roles))
         .collect();
+    groups.iter_mut().for_each(reviewed::add_reviews);
     groups.sort_by(|a, b| {
         b.gaps
             .len()
@@ -193,15 +201,7 @@ fn group(
                 .push((role.clone(), having.iter().map(|s| s.to_string()).collect()));
         }
         if having.len() * 2 > siblings.len() {
-            gaps.push(Gap {
-                role: role.clone(),
-                missing: siblings
-                    .iter()
-                    .filter(|s| !names.contains_key(*s))
-                    .cloned()
-                    .collect(),
-                example: names[having[0]].clone(),
-            });
+            gaps.push(gap(&siblings, role, names));
         }
     }
     structured.then_some(Group {
@@ -210,6 +210,24 @@ fn group(
         gaps,
         scattered: scattered(by_kind),
     })
+}
+
+/// The siblings without `role`, which most of them have.
+fn gap(siblings: &[String], role: &str, names: &BTreeMap<String, PathBuf>) -> Gap {
+    Gap {
+        role: role.to_string(),
+        missing: siblings
+            .iter()
+            .filter(|s| !names.contains_key(*s))
+            .cloned()
+            .collect(),
+        example: siblings
+            .iter()
+            .find_map(|s| names.get(s))
+            .expect("most siblings have it")
+            .clone(),
+        review: Review::default(),
+    }
 }
 
 /// Places that overlap are a sibling with two files of the kind, not one file
@@ -223,7 +241,11 @@ fn scattered(by_kind: BTreeMap<String, Vec<(String, Vec<String>)>>) -> Vec<Scatt
                 places.iter().flat_map(|(_, having)| having).collect();
             !kind.is_empty() && places.len() > 1 && holders == distinct.len()
         })
-        .map(|(kind, places)| Scattered { kind, places })
+        .map(|(kind, places)| Scattered {
+            kind,
+            places,
+            review: Review::default(),
+        })
         .collect()
 }
 

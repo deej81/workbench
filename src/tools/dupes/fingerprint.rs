@@ -10,6 +10,7 @@ use super::sql::is_sql;
 use super::{Group, Leaves, Location};
 use crate::config;
 use crate::language::{self, Language};
+use crate::tools::reviewed::Review;
 use shape::{Hashers, Shape};
 
 mod interior;
@@ -165,6 +166,7 @@ impl<'a> Fingerprinter<'a> {
                 fingerprint: hash,
                 differences: Vec::new(),
                 partial_fixes: Vec::new(),
+                review: Review::default(),
                 nodes,
             })
             .copies

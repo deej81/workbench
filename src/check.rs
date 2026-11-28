@@ -11,6 +11,7 @@ use crate::language;
 use crate::measures::{by_name, Engine, Health, Values};
 use crate::tools::dupes::{self, Location};
 use crate::tools::layout;
+use crate::tools::reviewed::{Record, Review, Reviewed};
 
 mod diff;
 mod print;
@@ -18,12 +19,14 @@ mod print;
 use diff::{changed_lines, commit, renamed};
 pub use print::{print, print_validate};
 
-/// What `check` or `validate` found: the measures' findings, and those of each
-/// tool the config runs in them.
+/// What `check` or `validate` found: the measures' findings, those of each
+/// tool the config runs in them, and reviews of those tools' findings that
+/// no longer match any.
 pub struct Found {
     pub health: Vec<FileHealth>,
     pub dupes: Vec<Dupe>,
     pub layout: Vec<layout::Group>,
+    pub stale: Vec<Record>,
 }
 
 impl Found {
@@ -38,7 +41,7 @@ impl Found {
             .iter()
             .map(|group| group.gaps.len() + group.scattered.len())
             .sum();
-        self.count(Level::Warn) + self.dupes.len() + layout
+        self.count(Level::Warn) + self.dupes.len() + layout + self.stale.len()
     }
 
     fn count(&self, level: Level) -> usize {
@@ -52,50 +55,72 @@ impl Found {
 
 /// What the changes since `base` introduced.
 pub fn introduced(root: &Path, base: &str) -> io::Result<Found> {
+    let reviewed = Reviewed::load(root)?;
     Ok(Found {
         health: health(root, base)?,
         dupes: if config::in_check(root, "dupes")? {
-            introduced_dupes(root, base)?
+            introduced_dupes(root, base, &reviewed)?
         } else {
             Vec::new()
         },
         layout: if config::in_check(root, "layout")? {
-            introduced_layout(root, base)?
+            introduced_layout(root, base, &reviewed)?
         } else {
             Vec::new()
         },
+        stale: Vec::new(),
     })
 }
 
 /// Everything at `lowest` or above in the working tree, however it got there.
 /// Tools only warn, so they're left out unless `lowest` is `Warn`.
 pub fn current(root: &Path, lowest: Level) -> io::Result<Found> {
-    let tools = lowest == Level::Warn;
-    let dupes = if tools && config::in_check(root, "dupes")? {
-        dupes::find(root)?
+    let mut found = Found {
+        health: over_limits(root, lowest)?,
+        dupes: Vec::new(),
+        layout: Vec::new(),
+        stale: Vec::new(),
+    };
+    if lowest == Level::Warn {
+        current_tools(root, &mut found)?;
+    }
+    Ok(found)
+}
+
+/// The findings of each tool the config runs, and the reviews of their
+/// findings that match none now.
+fn current_tools(root: &Path, found: &mut Found) -> io::Result<()> {
+    let reviewed = Reviewed::load(root)?;
+    let mut ran = Vec::new();
+    let mut reviews = Vec::new();
+    if config::in_check(root, "dupes")? {
+        let mut dupes = dupes::find(root)?;
+        reviews.extend(dupes.reviews().cloned());
+        ran.push("dupes");
+        // Check and validate don't list them, so they needn't be looked up.
+        dupes.namesakes.clear();
+        dupes.drop_reviewed(root, &reviewed)?;
+        found.dupes = dupes
             .groups
             .into_iter()
             .map(|group| Dupe {
                 new: Vec::new(),
                 existing: group.copies,
                 differences: group.differences,
+                review: group.review,
             })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let layout = if tools && config::in_check(root, "layout")? {
+            .collect();
+    }
+    if config::in_check(root, "layout")? {
         let mut groups = layout::find(root)?;
+        reviews.extend(layout::reviews(&groups).cloned());
+        ran.push("layout");
+        layout::drop_reviewed(&mut groups, &reviewed);
         groups.retain(layout::Group::has_findings);
-        groups
-    } else {
-        Vec::new()
-    };
-    Ok(Found {
-        health: over_limits(root, lowest)?,
-        dupes,
-        layout,
-    })
+        found.layout = groups;
+    }
+    found.stale = reviewed.stale(&ran, &reviews);
+    Ok(())
 }
 
 /// A group of duplicated code that the changes added to.
@@ -104,11 +129,16 @@ pub struct Dupe {
     pub new: Vec<Location>,
     pub existing: Vec<Location>,
     pub differences: Vec<Vec<String>>,
+    pub review: Review,
 }
 
 /// Layout findings in the working tree that weren't at `base`: a sibling newly
 /// missing a role, or a kind of file newly kept somewhere different.
-fn introduced_layout(root: &Path, base: &str) -> io::Result<Vec<layout::Group>> {
+fn introduced_layout(
+    root: &Path,
+    base: &str,
+    reviewed: &Reviewed,
+) -> io::Result<Vec<layout::Group>> {
     let before = layout::find_at(root, &commit(root, base)?)?;
     let was_missing = |role: &str, sibling: &String| {
         before
@@ -137,24 +167,30 @@ fn introduced_layout(root: &Path, base: &str) -> io::Result<Vec<layout::Group>> 
                 .any(|place| !was_placed(&scattered.kind, place))
         });
     }
+    layout::drop_reviewed(&mut groups, reviewed);
     groups.retain(layout::Group::has_findings);
     Ok(groups)
 }
 
 /// Duplicated code in the working tree that the changes since `base` added to.
-fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
+fn introduced_dupes(root: &Path, base: &str, reviewed: &Reviewed) -> io::Result<Vec<Dupe>> {
     let base = commit(root, base)?;
     let base = base.as_str();
 
     let changed = changed_lines(root, base)?;
     let at_base = dupes::copies_by_fingerprint(base_files(root, base)?.into_iter());
-    Ok(dupes::find(root)?
+    let groups = dupes::find(root)?.groups.into_iter().filter(|group| {
+        group.copies.len() > at_base.get(&group.fingerprint).copied().unwrap_or(0)
+            && group.copies.iter().any(|copy| touches(&changed, copy))
+    });
+    let mut found = dupes::Found {
+        groups: groups.collect(),
+        namesakes: Vec::new(),
+    };
+    found.drop_reviewed(root, reviewed)?;
+    Ok(found
         .groups
         .into_iter()
-        .filter(|group| {
-            group.copies.len() > at_base.get(&group.fingerprint).copied().unwrap_or(0)
-                && group.copies.iter().any(|copy| touches(&changed, copy))
-        })
         .map(|group| {
             let (new, existing) = group
                 .copies
@@ -164,6 +200,7 @@ fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
                 new,
                 existing,
                 differences: group.differences,
+                review: group.review,
             }
         })
         .collect())

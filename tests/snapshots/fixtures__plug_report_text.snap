@@ -53,17 +53,17 @@ score             9.8 → 9.8
                           file_lines: 515
 
 ### Duplicated code: lines × copies
-- 11 × 2: lib/plug/conn.ex:862-872,1047-1057
+- 11 × 2: lib/plug/conn.ex:862-872,1047-1057  dupes-7ee0
   differs in: update_req_header / update_resp_header, get_req_header / get_resp_header, put_req_header / put_resp_header
-- 8 × 2: lib/plug/conn.ex:831-838,1016-1023
+- 8 × 2: lib/plug/conn.ex:831-838,1016-1023  dupes-3ee9
   differs in: delete_req_header / delete_resp_header, req_headers: / resp_headers:
 
 ### Same name: private functions in several files, alike enough to be copies
-- status: lib/plug/debugger.ex:325-326 | lib/plug/error_handler.ex:119-121
+- status: lib/plug/debugger.ex:325-326 | lib/plug/error_handler.ex:119-121  dupes-53a1
   2 versions, structured differently
-- delete_path: lib/plug/upload/terminator.ex:23-26, lib/plug/upload.ex:266-269
+- delete_path: lib/plug/upload/terminator.ex:23-26, lib/plug/upload.ex:266-269  dupes-9777
   identical
-- expand_alias: lib/plug/builder.ex:268-271, lib/plug/router.ex:634-637
+- expand_alias: lib/plug/builder.ex:268-271, lib/plug/router.ex:634-637  dupes-bc65
   identical
 
 Only copies with the same structure, or private functions sharing a name, are found. Copies rewritten in another shape, and short expressions repeated across files, aren't.

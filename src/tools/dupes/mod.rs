@@ -6,11 +6,13 @@ use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 
 use crate::files;
+use crate::tools::reviewed::Review;
 use fingerprint::fingerprint;
 
 mod drift;
 mod fingerprint;
 mod namesakes;
+mod reviewed;
 mod sql;
 mod values;
 
@@ -47,6 +49,8 @@ pub struct Group {
     pub differences: Vec<Vec<String>>,
     /// Filled in by `Found::add_history`.
     pub partial_fixes: Vec<PartialFix>,
+    /// Filled in once the groups are final.
+    pub review: Review,
     nodes: usize,
 }
 
@@ -104,24 +108,38 @@ pub struct Found {
 impl Found {
     /// Adds the fixes that changed some copies and not the others, and moves
     /// the groups they missed copies of first, as a fix that missed a copy may
-    /// be a bug still in it. Copies that are identical now were changed alike
-    /// in the end, so they're left out.
+    /// be a bug still in it.
     pub fn add_history(&mut self, root: &Path) -> io::Result<()> {
-        let groups = self.groups.iter_mut().filter(|g| !g.differences.is_empty());
+        self.read_history(root, |_| true)?;
+        self.groups.sort_by_key(|g| g.partial_fixes.is_empty());
+        self.namesakes.sort_by_key(|n| n.partial_fixes.is_empty());
+        Ok(())
+    }
+
+    /// Fills in the partial fixes of the groups and namesakes whose review
+    /// `wanted` picks. Copies that are identical now were changed alike in the
+    /// end, so they're left out.
+    fn read_history(&mut self, root: &Path, wanted: impl Fn(&Review) -> bool) -> io::Result<()> {
+        let groups = self
+            .groups
+            .iter_mut()
+            .filter(|g| !g.differences.is_empty() && wanted(&g.review));
         let namesakes = self
             .namesakes
             .iter_mut()
-            .filter(|n| n.versions.len() > 1 || !n.differences.is_empty());
+            .filter(|n| (n.versions.len() > 1 || !n.differences.is_empty()) && wanted(&n.review));
         let mut sets: Vec<(Vec<Location>, &mut Vec<PartialFix>)> = groups
             .map(|g| (g.copies.clone(), &mut g.partial_fixes))
             .chain(namesakes.map(|n| (n.versions.concat(), &mut n.partial_fixes)))
             .collect();
+        // Spares check and validate a git call when nothing they found is reviewed.
+        if sets.is_empty() {
+            return Ok(());
+        }
         let logs = drift::Logs::read(root, sets.iter().flat_map(|(copies, _)| copies))?;
         for (copies, partial_fixes) in &mut sets {
             **partial_fixes = logs.partial_fixes(copies);
         }
-        self.groups.sort_by_key(|g| g.partial_fixes.is_empty());
-        self.namesakes.sort_by_key(|n| n.partial_fixes.is_empty());
         Ok(())
     }
 }
@@ -195,10 +213,9 @@ fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Found {
             .then_with(|| a.copies[0].path.cmp(&b.copies[0].path))
             .then(a.copies[0].lines.start().cmp(b.copies[0].lines.start()))
     });
-    Found {
-        groups,
-        namesakes: namesakes::namesakes(definitions, &leaves),
-    }
+    let mut namesakes = namesakes::namesakes(definitions, &leaves);
+    reviewed::add_reviews(&mut groups, &mut namesakes, &leaves);
+    Found { groups, namesakes }
 }
 
 fn differences(copies: &[Location], leaves: &HashMap<PathBuf, Leaves>) -> Vec<Vec<String>> {

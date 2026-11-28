@@ -4,6 +4,7 @@ mod cases;
 mod languages;
 mod namesakes;
 mod reporting;
+mod reviews;
 mod values;
 
 fn find_in(files: &[(&str, &str)]) -> Vec<Vec<String>> {

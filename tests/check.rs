@@ -44,7 +44,7 @@ fn warns_of_a_new_untracked_copy() {
         "\
 No problems introduced since HEAD.
 
-Warning: possible duplicate
+Warning: possible duplicate  dupes-7a86
   new       b.rs:1-13
   existing  a.rs:1-13
   differs in: total / weight, items / parcels, item / parcel, +3 more
@@ -99,7 +99,9 @@ fn compares_against_an_earlier_base() {
     let (code, out) = check(&dir, &["--base", "HEAD~1"]);
     assert_eq!(code, 0);
     assert!(
-        out.starts_with("No problems introduced since HEAD~1.\n\nWarning: possible duplicate\n"),
+        out.starts_with(
+            "No problems introduced since HEAD~1.\n\nWarning: possible duplicate  dupes-7a86\n"
+        ),
         "{out}"
     );
     assert!(out.contains("  new       b.rs:1-13\n"), "{out}");
@@ -389,6 +391,47 @@ fn check_lists_layout_gaps_the_changes_made_once_turned_on() {
     assert!(!out.contains("worker"), "{out}");
 }
 
+fn workbench(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn a_reviewed_layout_gap_is_left_out_until_more_siblings_lack_it() {
+    let dir = repo("review-layout");
+    games(&dir, &["alpha", "beta", "gamma", "delta", "epsilon"]);
+    fs::remove_file(dir.join("games/delta/delta_worker.ex")).unwrap();
+    let out = workbench(&dir, &["layout"]);
+    let id = out.split_whitespace().last().unwrap();
+    assert!(id.starts_with("layout-"), "{out}");
+
+    workbench(
+        &dir,
+        &["review", id, "--reason", "Delta has no background work."],
+    );
+    assert_eq!(
+        workbench(&dir, &["layout"]),
+        "No siblings laid out differently, of 1 sibling groups found.\n"
+    );
+
+    fs::remove_file(dir.join("games/epsilon/epsilon_worker.ex")).unwrap();
+    assert_eq!(
+        workbench(&dir, &["layout"]),
+        format!(
+            "\
+alpha, beta, delta, epsilon, gamma (4 roles shared by all)
+- games/{{}}/{{}}_worker.ex  missing for delta, epsilon, like games/alpha/alpha_worker.ex  {id}
+  previously reviewed: \"Delta has no background work.\", since changed
+"
+        )
+    );
+}
+
 #[test]
 fn validate_warns_of_every_duplicate() {
     let dir = repo("validate-dupes");
@@ -408,7 +451,7 @@ fn validate_warns_of_every_duplicate() {
         "\
 0 failures, 1 warning
 
-Warning: possible duplicate
+Warning: possible duplicate  dupes-7a86
   a.rs:1-13
   b.rs:1-13
   differs in: total / weight, items / parcels, item / parcel, +3 more

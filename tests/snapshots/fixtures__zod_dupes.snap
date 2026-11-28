@@ -4,7 +4,7 @@ expression: "run_on_fixture(\"zod\", &[\"dupes\"])"
 ---
 Duplicated code (125 groups, 2775 duplicated lines)
 
-  333 duplicated lines (9 lines × 38 copies)
+  333 duplicated lines (9 lines × 38 copies)  dupes-2f8b
     packages/zod/src/v4/locales/az.ts:63-71
     packages/zod/src/v4/locales/be.ts:128-136
     packages/zod/src/v4/locales/bg.ts:65-73
@@ -46,7 +46,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     differs in: `Yanlış dəyər: gözlənilən instanceof ${i… / `Няправільны ўвод: чакаўся instanceof ${… / `Невалиден вход: очакван instanceof ${is… / …, `Yanlış dəyər: gözlənilən ${expected}, d… / `Няправільны ўвод: чакаўся ${expected}, … / `Невалиден вход: очакван ${expected}, по… / …
     fix missed copies: dc1a40a5 "fix(locales): improve french translation (#6120)" didn't change packages/zod/src/v4/locales/az.ts:63, packages/zod/src/v4/locales/be.ts:128, packages/zod/src/v4/locales/bg.ts:65, +34 more
 
-  297 duplicated lines (9 lines × 34 copies)
+  297 duplicated lines (9 lines × 34 copies)  dupes-c2be
     packages/zod/src/v4/locales/az.ts:63-71
     packages/zod/src/v4/locales/bg.ts:65-73
     packages/zod/src/v4/locales/ca.ts:63-71
@@ -84,7 +84,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     differs in: `Yanlış dəyər: gözlənilən instanceof ${i… / `Невалиден вход: очакван instanceof ${is… / `Tipus invàlid: s'esperava instanceof ${… / …, `Yanlış dəyər: gözlənilən ${expected}, d… / `Невалиден вход: очакван ${expected}, по… / `Tipus invàlid: s'esperava ${expected}, … / …
     fix missed copies: dc1a40a5 "fix(locales): improve french translation (#6120)" didn't change packages/zod/src/v4/locales/az.ts:63, packages/zod/src/v4/locales/bg.ts:65, packages/zod/src/v4/locales/ca.ts:63, +30 more
 
-  33 duplicated lines (11 lines × 4 copies)
+  33 duplicated lines (11 lines × 4 copies)  dupes-791d
     packages/zod/src/v4/classic/schemas.ts:1745-1755
     packages/zod/src/v4/classic/schemas.ts:1759-1769
     packages/zod/src/v4/mini/schemas.ts:936-946
@@ -92,249 +92,249 @@ Duplicated code (125 groups, 2775 duplicated lines)
     differs in: strictObject / looseObject, ZodObject / ZodMiniObject, core.$strict / core.$loose, +1 more
     fix missed copies: fa4a3740 "fix(v4): apply util.Writeable in mini object constructors an…" didn't change packages/zod/src/v4/classic/schemas.ts:1745, packages/zod/src/v4/classic/schemas.ts:1759, +2 more fixes
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-d6d4
     packages/zod/src/v4/classic/schemas.ts:2294-2301
     packages/zod/src/v4/mini/schemas.ts:1487-1494
     differs in: core.$RefinementCtx / core.ParsePayload, ZodTransform / ZodMiniTransform
     fix missed copies: 2f8414bc "fix: add missing addIssue to transform context (#5699)" didn't change packages/zod/src/v4/mini/schemas.ts:1487
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-b1ac
     packages/integration/fixtures/internal-types/cjs-test.cts:49-55
     packages/integration/fixtures/internal-types/index.ts:50-56
     differs in: optionalSchema / _optionalSchema
     fix missed copies: decef9c4 "Fix lint" didn't change packages/integration/fixtures/internal-types/cjs-test.cts:49
 
-  42 duplicated lines (21 lines × 3 copies)
+  42 duplicated lines (21 lines × 3 copies)  dupes-1e2c
     packages/zod/src/v3/types.ts:2009-2031
     packages/zod/src/v3/types.ts:2079-2099
     packages/zod/src/v3/types.ts:2192-2213
     differs in: ZodParsedType.symbol / ZodParsedType.null / ZodParsedType.undefined, ZodParsedType.symbol / ZodParsedType.null / ZodParsedType.void, ZodSymbol / ZodNull / ZodVoid, +1 more
     fix missed copies: 4e42ee31 "Simplify ZodSymbol, fix build error" didn't change packages/zod/src/v3/types.ts:2079, packages/zod/src/v3/types.ts:2192
 
-  16 duplicated lines (16 lines × 2 copies)
+  16 duplicated lines (16 lines × 2 copies)  dupes-91bf
     packages/zod/src/v4/core/schemas.ts:917-932
     packages/zod/src/v4/core/schemas.ts:999-1017
     differs in: $ZodIPv6 / $ZodCIDRv6, "$ZodIPv6" / "$ZodCIDRv6", regexes.ipv6 / regexes.cidrv6, +2 more
     fix missed copies: 6f048367 "fix(v4): derive JSON Schema constraints by folding checks in…" didn't change packages/zod/src/v4/core/schemas.ts:999, +2 more fixes
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-89de
     packages/zod/src/v3/types.ts:2112-2124
     packages/zod/src/v3/types.ts:2137-2150
     differs in: _any / _unknown, ZodAny / ZodUnknown, ZodFirstPartyTypeKind.ZodAny / ZodFirstPartyTypeKind.ZodUnknown
     fix missed copies: 0bc4500f "Fix object type bug" didn't change packages/zod/src/v3/types.ts:2112, +1 more fixes
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-0819
     packages/zod/src/v3/types.ts:481-490
     packages/zod/src/v3/types.ts:503-512
     differs in: default / catch, defaultValueFunc / catchValueFunc, ZodDefault / ZodCatch, +2 more
     fix missed copies: d1270ca7 "fix: Fix `ZodCatch` (#1733)" didn't change packages/zod/src/v3/types.ts:481
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-2e3e
     packages/zod/src/v3/types.ts:1319-1327
     packages/zod/src/v3/types.ts:1587-1595
     differs in: maxLength / maxValue
     fix missed copies: 2930eaa1 "Fix getter for maxLength" didn't change packages/zod/src/v3/types.ts:1587
 
-  45 duplicated lines (45 lines × 2 copies)
+  45 duplicated lines (45 lines × 2 copies)  dupes-e831
     packages/zod/src/v4/classic/in-out.ts:1-45
     packages/zod/src/v4/mini/in-out.ts:1-45
     differs in: schemas.ZodType / schemas.ZodMiniType
 
-  39 duplicated lines (39 lines × 2 copies)
+  39 duplicated lines (39 lines × 2 copies)  dupes-9a5e
     packages/resolution/src/index.mts:1-39
     packages/resolution/src/index.ts:1-39
     differs in: "Success!" / "Tests are passing"
 
-  27 duplicated lines (9 lines × 4 copies)
+  27 duplicated lines (9 lines × 4 copies)  dupes-f2b0
     packages/zod/src/v4/classic/schemas.ts:2404-2412
     packages/zod/src/v4/classic/schemas.ts:2434-2442
     packages/zod/src/v4/mini/schemas.ts:1583-1591
     packages/zod/src/v4/mini/schemas.ts:1609-1617
     differs in: ZodDefault / ZodPrefault / ZodMiniDefault / …, "default" / "prefault"
 
-  25 duplicated lines (25 lines × 2 copies)
+  25 duplicated lines (25 lines × 2 copies)  dupes-f18a
     packages/zod/src/v4/locales/pt-BR.ts:63-87
     packages/zod/src/v4/locales/pt.ts:63-87
     differs in: "tupla" / "tuplo", Gender.feminine / Gender.masculine, "registro" / "registo", +1 more
 
-  19 duplicated lines (19 lines × 2 copies)
+  19 duplicated lines (19 lines × 2 copies)  dupes-959d
     packages/zod/src/v4/locales/be.ts:5-23
     packages/zod/src/v4/locales/ru.ts:5-23
     differs in: getBelarusianPlural / getRussianPlural
 
-  18 duplicated lines (9 lines × 3 copies)
+  18 duplicated lines (9 lines × 3 copies)  dupes-2358
     packages/zod/src/v4/classic/schemas.ts:2156-2164
     packages/zod/src/v4/core/api.ts:1404-1423
     packages/zod/src/v4/mini/schemas.ts:1400-1408
     differs in: ZodEnum / Class / ZodMiniEnum
 
-  17 duplicated lines (17 lines × 2 copies)
+  17 duplicated lines (17 lines × 2 copies)  dupes-77b2
     packages/zod/src/v4/classic/schemas.ts:1973-1989
     packages/zod/src/v4/mini/schemas.ts:1290-1306
     differs in: ZodRecord / ZodMiniRecord
 
-  16 duplicated lines (16 lines × 2 copies)
+  16 duplicated lines (16 lines × 2 copies)  dupes-3e9f
     packages/mini/vitest.config.ts:1-16
     packages/zod/vitest.config.ts:1-16
     differs in: "./tsconfig.json" / "./tsconfig.test.json"
 
-  12 duplicated lines (12 lines × 2 copies)
+  12 duplicated lines (12 lines × 2 copies)  dupes-0049
     packages/zod/src/v4/classic/schemas.ts:1096-1107
     packages/zod/src/v4/mini/schemas.ts:583-595
     differs in: ZodCustomStringFormat / ZodMiniCustomStringFormat
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-dae8
     packages/zod/src/v3/types.ts:4866-4876
     packages/zod/src/v4/core/util.ts:178-188
     identical
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-295c
     packages/zod/src/v4/classic/schemas.ts:1937-1947
     packages/zod/src/v4/mini/schemas.ts:1258-1268
     differs in: ZodTuple / ZodMiniTuple
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-649f
     packages/zod/src/v4/classic/schemas.ts:2879-2889
     packages/zod/src/v4/mini/schemas.ts:1932-1942
     identical
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-99bf
     packages/zod/src/v4/classic/schemas.ts:2601-2610
     packages/zod/src/v4/mini/schemas.ts:1764-1773
     differs in: ZodCodec / ZodMiniCodec
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-35be
     packages/zod/src/v4/classic/schemas.ts:2668-2677
     packages/zod/src/v4/mini/schemas.ts:1810-1819
     differs in: ZodTemplateLiteral / ZodMiniTemplateLiteral
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-06bf
     packages/zod/src/v4/classic/schemas.ts:2895-2905
     packages/zod/src/v4/mini/schemas.ts:1948-1957
     differs in: ZodCodec / ZodMiniCodec, ZodString / ZodMiniString, ZodBoolean / ZodMiniBoolean
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-7e2c
     packages/integration/fixtures/internal-types/cjs-test.cts:6-14
     packages/integration/fixtures/internal-types/index.ts:7-15
     identical
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-2906
     packages/treeshake/zod-object.ts:1-9
     packages/treeshake/zod3-object.ts:1-9
     differs in: "zod/v4" / "zod3"
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-3a6c
     packages/zod/src/v4/classic/schemas.ts:1568-1576
     packages/zod/src/v4/mini/schemas.ts:971-979
     identical
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-73bd
     packages/zod/src/v4/classic/schemas.ts:2156-2164
     packages/zod/src/v4/mini/schemas.ts:1400-1408
     differs in: ZodEnum / ZodMiniEnum
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-a027
     packages/zod/src/v4/classic/schemas.ts:2516-2524
     packages/zod/src/v4/mini/schemas.ts:1680-1688
     differs in: ZodCatch / ZodMiniCatch
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-51cc
     packages/zod/src/v4/classic/schemas.ts:2591-2599
     packages/zod/src/v4/mini/schemas.ts:1753-1761
     differs in: ZodCodec / ZodMiniCodec
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-8311
     packages/zod/src/v3/types.ts:4857-4864
     packages/zod/src/v4/core/util.ts:170-177
     identical
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-ff9f
     packages/zod/src/v4/classic/schemas.ts:57-64
     packages/zod/src/v4/mini/schemas.ts:18-25
     identical
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-51cc
     packages/zod/src/v4/classic/schemas.ts:2584-2591
     packages/zod/src/v4/mini/schemas.ts:1746-1753
     identical
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-dcad
     packages/zod/src/v3/helpers/util.ts:120-126
     packages/zod/src/v4/core/util.ts:206-212
     identical
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-d684
     packages/zod/src/v4/classic/schemas.ts:772-778
     packages/zod/src/v4/mini/schemas.ts:226-232
     differs in: ZodURL / ZodMiniURL
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-3c8b
     packages/zod/src/v4/classic/schemas.ts:1076-1082
     packages/zod/src/v4/mini/schemas.ts:557-563
     differs in: ZodCustomStringFormat / ZodMiniCustomStringFormat
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-1a80
     packages/zod/src/v4/classic/schemas.ts:2780-2786
     packages/zod/src/v4/mini/schemas.ts:2043-2049
     differs in: ZodFunction / ZodMiniFunction
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-3b3a
     packages/zod/src/v4/locales/fr-CA.ts:6-12
     packages/zod/src/v4/locales/fr.ts:6-12
     identical
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-f18a
     packages/zod/src/v4/locales/pt-BR.ts:7-13
     packages/zod/src/v4/locales/pt.ts:7-13
     identical
 
-  6 duplicated lines (3 lines × 3 copies)
+  6 duplicated lines (3 lines × 3 copies)  dupes-0939
     packages/docs/app/blog/page.tsx:8-10
     packages/docs/app/blog/rss.xml/route.ts:10-12
     packages/docs/loaders/source.ts:31-33
     identical
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-2477
     packages/zod/src/v4/classic/schemas.ts:189-194
     packages/zod/src/v4/mini/schemas.ts:80-85
     differs in: chks.map / checks.map
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-3aed
     packages/zod/src/v4/classic/schemas.ts:2820-2825
     packages/zod/src/v4/mini/schemas.ts:1900-1905
     differs in: ZodCustom / ZodMiniCustom
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-bf51
     packages/zod/src/v4/classic/schemas.ts:2828-2833
     packages/zod/src/v4/mini/schemas.ts:1909-1914
     identical
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-7765
     packages/zod/src/v4/locales/hi.ts:106-111
     packages/zod/src/v4/locales/ne.ts:108-113
     identical
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-f18a
     packages/zod/src/v4/locales/pt-BR.ts:143-148
     packages/zod/src/v4/locales/pt.ts:141-146
     identical
 
-  4 duplicated lines (4 lines × 2 copies)
+  4 duplicated lines (4 lines × 2 copies)  dupes-9e4e
     packages/integration/fixtures/internal-types/cjs-test.cts:35-38
     packages/integration/fixtures/internal-types/index.ts:36-39
     identical
 
-  4 duplicated lines (4 lines × 2 copies)
+  4 duplicated lines (4 lines × 2 copies)  dupes-fe70
     packages/zod/src/v4/classic/deep-partial.ts:25-28
     packages/zod/src/v4/mini/deep-partial.ts:24-27
     differs in: schemas.ZodTuple / schemas.ZodMiniTuple
 
-  3 duplicated lines (3 lines × 2 copies)
+  3 duplicated lines (3 lines × 2 copies)  dupes-a54c
     packages/docs/app/blog/page.tsx:8-10
     packages/docs/app/blog/rss.xml/route.ts:10-12
     identical
 
-  252 duplicated lines (12 lines × 22 copies)
+  252 duplicated lines (12 lines × 22 copies)  dupes-a069
     packages/zod/src/v4/core/api.ts:96-107
     packages/zod/src/v4/core/api.ts:113-124
     packages/zod/src/v4/core/api.ts:130-141
@@ -359,7 +359,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/core/api.ts:522-533
     differs in: _email / _guid / _uuid / …, schemas.$ZodEmail / schemas.$ZodGUID / schemas.$ZodUUID / …, $ZodEmailParams / $ZodGUIDParams / $ZodUUIDParams / …, +2 more
 
-  88 duplicated lines (11 lines × 9 copies)
+  88 duplicated lines (11 lines × 9 copies)  dupes-76f9
     packages/zod/src/v3/types.ts:804-814
     packages/zod/src/v3/types.ts:827-837
     packages/zod/src/v3/types.ts:837-847
@@ -371,7 +371,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v3/types.ts:1024-1034
     differs in: emailRegex.test / uuidRegex.test / nanoidRegex.test / …, "email" / "uuid" / "nanoid" / …
 
-  81 duplicated lines (9 lines × 10 copies)
+  81 duplicated lines (9 lines × 10 copies)  dupes-87fa
     packages/zod/src/v3/types.ts:805-813
     packages/zod/src/v3/types.ts:818-826
     packages/zod/src/v3/types.ts:828-836
@@ -384,7 +384,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v3/types.ts:1025-1033
     differs in: emailRegex.test / emojiRegex.test / uuidRegex.test / …, "email" / "emoji" / "uuid" / …
 
-  72 duplicated lines (12 lines × 7 copies)
+  72 duplicated lines (12 lines × 7 copies)  dupes-191e
     packages/zod/src/v4/core/api.ts:635-646
     packages/zod/src/v4/core/api.ts:648-659
     packages/zod/src/v4/core/api.ts:661-672
@@ -394,7 +394,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/core/api.ts:764-775
     differs in: _int / _float32 / _float64 / …, schemas.$ZodNumberFormat / schemas.$ZodBigIntFormat, $ZodCheckNumberFormatParams / $ZodBigIntFormatParams, +3 more
 
-  60 duplicated lines (5 lines × 13 copies)
+  60 duplicated lines (5 lines × 13 copies)  dupes-205e
     packages/zod/src/v4/classic/schemas.ts:1271-1275
     packages/zod/src/v4/classic/schemas.ts:1385-1389
     packages/zod/src/v4/classic/schemas.ts:1397-1404
@@ -410,7 +410,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/classic/schemas.ts:2796-2800
     differs in: ZodBoolean / ZodSymbol / ZodUndefined / …, "ZodBoolean" / "ZodSymbol" / "ZodUndefined" / …, core.$ZodBoolean / core.$ZodSymbol / core.$ZodUndefined / …, +1 more
 
-  49 duplicated lines (7 lines × 8 copies)
+  49 duplicated lines (7 lines × 8 copies)  dupes-e4cc
     packages/zod/src/v4/classic/schemas.ts:2310-2319
     packages/zod/src/v4/classic/schemas.ts:2335-2344
     packages/zod/src/v4/classic/schemas.ts:2360-2369
@@ -421,7 +421,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/classic/schemas.ts:2708-2714
     differs in: ZodOptional / ZodExactOptional / ZodNullable / …, "ZodOptional" / "ZodExactOptional" / "ZodNullable" / …, core.$ZodOptional / core.$ZodExactOptional / core.$ZodNullable / …, +1 more
 
-  48 duplicated lines (6 lines × 9 copies)
+  48 duplicated lines (6 lines × 9 copies)  dupes-4ad3
     packages/zod/src/v4/core/api.ts:703-711
     packages/zod/src/v4/core/api.ts:729-737
     packages/zod/src/v4/core/api.ts:780-788
@@ -433,7 +433,7 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/core/api.ts:875-880
     differs in: _boolean / _bigint / _symbol / …, schemas.$ZodBoolean / schemas.$ZodBigInt / schemas.$ZodSymbol / …, $ZodBooleanParams / $ZodBigIntParams / $ZodSymbolParams / …, +1 more
 
-  40 duplicated lines (10 lines × 5 copies)
+  40 duplicated lines (10 lines × 5 copies)  dupes-334f
     packages/zod/src/v4/core/api.ts:982-991
     packages/zod/src/v4/core/api.ts:995-1004
     packages/zod/src/v4/core/api.ts:1008-1017
@@ -441,14 +441,14 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/core/api.ts:1048-1057
     differs in: _maxSize / _minSize / _size / …, maximum / minimum / size / …, $ZodCheckMaxSizeParams / $ZodCheckMinSizeParams / $ZodCheckSizeEqualsParams / …, +3 more
 
-  39 duplicated lines (13 lines × 4 copies)
+  39 duplicated lines (13 lines × 4 copies)  dupes-e979
     packages/zod/src/v3/types.ts:2010-2023
     packages/zod/src/v3/types.ts:2045-2057
     packages/zod/src/v3/types.ts:2080-2092
     packages/zod/src/v3/types.ts:2193-2205
     differs in: ZodParsedType.symbol / ZodParsedType.undefined / ZodParsedType.null, ZodParsedType.symbol / ZodParsedType.undefined / ZodParsedType.null / …
 
-  36 duplicated lines (9 lines × 5 copies)
+  36 duplicated lines (9 lines × 5 copies)  dupes-b58d
     packages/zod/src/v4/core/api.ts:1492-1500
     packages/zod/src/v4/core/api.ts:1505-1513
     packages/zod/src/v4/core/api.ts:1550-1558
@@ -456,396 +456,396 @@ Duplicated code (125 groups, 2775 duplicated lines)
     packages/zod/src/v4/core/api.ts:1637-1645
     differs in: _optional / _nullable / _success / …, schemas.$ZodOptional / schemas.$ZodNullable / schemas.$ZodSuccess / …, "optional" / "nullable" / "success" / …
 
-  34 duplicated lines (17 lines × 3 copies)
+  34 duplicated lines (17 lines × 3 copies)  dupes-bfcc
     packages/zod/src/v4/locales/lt.ts:64-80
     packages/zod/src/v4/locales/lt.ts:81-97
     packages/zod/src/v4/locales/lt.ts:98-114
     identical
 
-  33 duplicated lines (11 lines × 4 copies)
+  33 duplicated lines (11 lines × 4 copies)  dupes-a63c
     packages/zod/src/v4/core/api.ts:1204-1217
     packages/zod/src/v4/core/api.ts:1377-1387
     packages/zod/src/v4/core/api.ts:1433-1443
     packages/zod/src/v4/core/api.ts:1535-1545
     differs in: _array / _set / _nativeEnum / …, T / Value, schemas.$ZodType / schemas.$ZodObject / util.EnumLike, +4 more
 
-  26 duplicated lines (13 lines × 3 copies)
+  26 duplicated lines (13 lines × 3 copies)  dupes-1aa5
     packages/resolution/test-resolution.ts:36-48
     packages/resolution/test-resolution.ts:50-62
     packages/resolution/test-resolution.ts:64-76
     differs in: testCjs / testMjs / testJs, "🧪 Testing CommonJS build..." / "🧪 Testing ES Module build...", "./dist/index.cjs" / "./dist/index.mjs" / "./dist/index.js", +2 more
 
-  26 duplicated lines (13 lines × 3 copies)
+  26 duplicated lines (13 lines × 3 copies)  dupes-0374
     packages/zod/src/v4/core/api.ts:147-159
     packages/zod/src/v4/core/api.ts:165-177
     packages/zod/src/v4/core/api.ts:183-195
     differs in: _uuidv4 / _uuidv6 / _uuidv7, $ZodUUIDv4Params / $ZodUUIDv6Params / $ZodUUIDv7Params, $ZodCheckUUIDv4Params / $ZodCheckUUIDv6Params / $ZodCheckUUIDv7Params, +1 more
 
-  24 duplicated lines (12 lines × 3 copies)
+  24 duplicated lines (12 lines × 3 copies)  dupes-b18c
     packages/zod/src/v4/core/schemas.ts:1538-1549
     packages/zod/src/v4/core/schemas.ts:1581-1592
     packages/zod/src/v4/core/schemas.ts:1754-1765
     differs in: "symbol" / "undefined", "symbol" / "undefined" / "void"
 
-  22 duplicated lines (11 lines × 3 copies)
+  22 duplicated lines (11 lines × 3 copies)  dupes-e561
     packages/zod/src/v3/types.ts:984-994
     packages/zod/src/v3/types.ts:994-1004
     packages/zod/src/v3/types.ts:1004-1014
     differs in: isValidIP / isValidJWT / isValidCidr, check.version / check.alg, "ip" / "jwt" / "cidr"
 
-  22 duplicated lines (11 lines × 3 copies)
+  22 duplicated lines (11 lines × 3 copies)  dupes-3038
     packages/zod/src/v3/types.ts:2273-2283
     packages/zod/src/v3/types.ts:2287-2297
     packages/zod/src/v3/types.ts:3717-3727
     differs in: ZodIssueCode.too_small / ZodIssueCode.too_big, minimum / maximum, def.minLength / def.maxLength / def.minSize, +1 more
 
-  21 duplicated lines (21 lines × 2 copies)
+  21 duplicated lines (21 lines × 2 copies)  dupes-58ba
     packages/zod/src/v4/core/checks.ts:937-957
     packages/zod/src/v4/core/checks.ts:975-995
     differs in: $ZodCheckStartsWith / $ZodCheckEndsWith, "$ZodCheckStartsWith" / "$ZodCheckEndsWith", `^${util.escapeRegex(def.prefix)}.*` / `.*${util.escapeRegex(def.suffix)}$`, +4 more
 
-  20 duplicated lines (10 lines × 3 copies)
+  20 duplicated lines (10 lines × 3 copies)  dupes-25ac
     packages/zod/src/v4/core/api.ts:713-722
     packages/zod/src/v4/core/api.ts:739-748
     packages/zod/src/v4/core/api.ts:861-870
     differs in: _coercedBoolean / _coercedBigint / _coercedDate, schemas.$ZodBoolean / schemas.$ZodBigInt / schemas.$ZodDate, $ZodBooleanParams / $ZodBigIntParams / $ZodDateParams, +1 more
 
-  19 duplicated lines (19 lines × 2 copies)
+  19 duplicated lines (19 lines × 2 copies)  dupes-995b
     packages/zod/src/v4/core/schemas.ts:1044-1062
     packages/zod/src/v4/core/schemas.ts:1082-1100
     differs in: $ZodBase64 / $ZodBase64URL, "$ZodBase64" / "$ZodBase64URL", base64Charset / base64urlCharset, +2 more
 
-  18 duplicated lines (9 lines × 3 copies)
+  18 duplicated lines (9 lines × 3 copies)  dupes-e561
     packages/zod/src/v3/types.ts:941-949
     packages/zod/src/v3/types.ts:953-961
     packages/zod/src/v3/types.ts:965-973
     differs in: "datetime" / "date" / "time"
 
-  16 duplicated lines (8 lines × 3 copies)
+  16 duplicated lines (8 lines × 3 copies)  dupes-d8cc
     packages/zod/src/v4/classic/schemas.ts:1627-1639
     packages/zod/src/v4/classic/schemas.ts:1648-1655
     packages/zod/src/v4/classic/schemas.ts:1664-1671
     differs in: partial / exactPartial / required, ZodOptional / ZodExactOptional / ZodNonOptional
 
-  16 duplicated lines (16 lines × 2 copies)
+  16 duplicated lines (16 lines × 2 copies)  dupes-ed2c
     packages/zod/src/v4/core/schemas.ts:400-416
     packages/zod/src/v4/core/schemas.ts:1470-1485
     differs in: _ / _ctx, String / BigInt, "string" / "bigint"
 
-  16 duplicated lines (16 lines × 2 copies)
+  16 duplicated lines (16 lines × 2 copies)  dupes-6fec
     packages/zod/src/v4/core/schemas.ts:1535-1550
     packages/zod/src/v4/core/schemas.ts:1751-1766
     differs in: $ZodSymbol / $ZodVoid, "$ZodSymbol" / "$ZodVoid", "symbol" / "undefined", +1 more
 
-  16 duplicated lines (8 lines × 3 copies)
+  16 duplicated lines (8 lines × 3 copies)  dupes-6595
     packages/zod/src/v4/mini/schemas.ts:1019-1026
     packages/zod/src/v4/mini/schemas.ts:1054-1061
     packages/zod/src/v4/mini/schemas.ts:1089-1096
     differs in: partial / exactPartial / required, ZodMiniOptional / ZodMiniExactOptional / ZodMiniNonOptional
 
-  15 duplicated lines (15 lines × 2 copies)
+  15 duplicated lines (15 lines × 2 copies)  dupes-a5aa
     packages/zod/src/v4/core/schemas.ts:1147-1164
     packages/zod/src/v4/core/schemas.ts:1197-1211
     differs in: $ZodCreditCard / $ZodIBAN, "$ZodCreditCard" / "$ZodIBAN", regexes.creditCard / regexes.iban, +2 more
 
-  15 duplicated lines (15 lines × 2 copies)
+  15 duplicated lines (15 lines × 2 copies)  dupes-fbd5
     packages/zod/src/v4/core/schemas.ts:3360-3374
     packages/zod/src/v4/core/schemas.ts:3452-3466
     identical
 
-  15 duplicated lines (5 lines × 4 copies)
+  15 duplicated lines (5 lines × 4 copies)  dupes-0123
     packages/zod/src/v4/core/visit.ts:101-107
     packages/zod/src/v4/core/visit.ts:123-129
     packages/zod/src/v4/core/visit.ts:142-146
     packages/zod/src/v4/core/visit.ts:147-153
     differs in: "map" / "intersection" / "pipe" / …, newKey / newLeft / newIn / …, def.keyType / def.left / def.in / …, +4 more
 
-  14 duplicated lines (7 lines × 3 copies)
+  14 duplicated lines (7 lines × 3 copies)  dupes-1932
     packages/zod/src/v3/types.ts:4035-4041
     packages/zod/src/v3/types.ts:4225-4231
     packages/zod/src/v3/types.ts:4278-4284
     differs in: Value / Elements / Inner, Primitive / EnumLike / ZodTypeAny, value / values / schema, +3 more
 
-  14 duplicated lines (7 lines × 3 copies)
+  14 duplicated lines (7 lines × 3 copies)  dupes-7419
     packages/zod/src/v3/types.ts:4513-4519
     packages/zod/src/v3/types.ts:4553-4559
     packages/zod/src/v3/types.ts:4899-4905
     differs in: ZodOptional / ZodNullable / ZodReadonly, ZodFirstPartyTypeKind.ZodOptional / ZodFirstPartyTypeKind.ZodNullable / ZodFirstPartyTypeKind.ZodReadonly
 
-  14 duplicated lines (14 lines × 2 copies)
+  14 duplicated lines (14 lines × 2 copies)  dupes-fee5
     packages/zod/src/v3/types.ts:4651-4664
     packages/zod/src/v3/types.ts:4665-4678
     identical
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-9236
     packages/zod/src/v3/types.ts:938-950
     packages/zod/src/v3/types.ts:962-974
     differs in: datetimeRegex / timeRegex, "datetime" / "time"
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-2492
     packages/zod/src/v3/types.ts:2272-2284
     packages/zod/src/v3/types.ts:3716-3728
     differs in: def.minLength / def.minSize, length / size, "array" / "set"
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-d8ef
     packages/zod/src/v3/types.ts:3846-3858
     packages/zod/src/v3/types.ts:3860-3872
     differs in: makeArgsIssue / makeReturnsIssue, args / returns, ZodIssueCode.invalid_arguments / ZodIssueCode.invalid_return_type, +1 more
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-6b82
     packages/zod/src/v4/core/api.ts:1343-1355
     packages/zod/src/v4/core/api.ts:1360-1372
     differs in: _record / _map, schemas.$ZodRecordKey / schemas.$ZodObject, schemas.$ZodRecord / schemas.$ZodMap, +2 more
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-cb8c
     packages/zod/src/v4/core/schemas.ts:1942-1954
     packages/zod/src/v4/core/schemas.ts:1986-1998
     differs in: $InferObjectOutput / $InferObjectInput, core.output / core.input, OptionalOutSchema / OptionalInSchema, +1 more
 
-  12 duplicated lines (12 lines × 2 copies)
+  12 duplicated lines (12 lines × 2 copies)  dupes-9236
     packages/zod/src/v3/types.ts:753-764
     packages/zod/src/v3/types.ts:766-777
     differs in: ZodIssueCode.too_small / ZodIssueCode.too_big, minimum / maximum
 
-  12 duplicated lines (12 lines × 2 copies)
+  12 duplicated lines (12 lines × 2 copies)  dupes-c08c
     packages/zod/src/v3/types.ts:1402-1413
     packages/zod/src/v3/types.ts:1416-1427
     differs in: tooSmall / tooBig, ZodIssueCode.too_small / ZodIssueCode.too_big, minimum / maximum
 
-  12 duplicated lines (12 lines × 2 copies)
+  12 duplicated lines (12 lines × 2 copies)  dupes-0a64
     packages/zod/src/v3/types.ts:1907-1918
     packages/zod/src/v3/types.ts:1920-1931
     differs in: ZodIssueCode.too_small / ZodIssueCode.too_big, minimum / maximum
 
-  12 duplicated lines (6 lines × 3 copies)
+  12 duplicated lines (6 lines × 3 copies)  dupes-7596
     packages/zod/src/v4/core/json-schema-processors.ts:748-753
     packages/zod/src/v4/core/json-schema-processors.ts:828-833
     packages/zod/src/v4/core/json-schema-processors.ts:835-840
     differs in: nonoptionalProcessor / promiseProcessor / optionalProcessor, schemas.$ZodNonOptional / schemas.$ZodPromise / schemas.$ZodOptional, schemas.$ZodNonOptionalDef / schemas.$ZodPromiseDef / schemas.$ZodOptionalDef
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-9236
     packages/zod/src/v3/types.ts:918-928
     packages/zod/src/v3/types.ts:928-938
     differs in: startsWith / endsWith
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-1477
     packages/zod/src/v3/types.ts:1655-1665
     packages/zod/src/v3/types.ts:1668-1678
     differs in: tooSmall / tooBig, ZodIssueCode.too_small / ZodIssueCode.too_big, minimum / maximum
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-2042
     packages/zod/src/v4/core/api.ts:565-575
     packages/zod/src/v4/core/api.ts:598-608
     differs in: _isoDate / _isoDuration, schemas.$ZodISODate / schemas.$ZodISODuration, $ZodISODateParams / $ZodISODurationParams, +2 more
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-f132
     packages/zod/src/v4/core/schemas.ts:620-630
     packages/zod/src/v4/core/schemas.ts:632-642
     differs in: def.hostname / def.protocol, urlHostnameOk / urlProtocolOk, "Invalid hostname" / "Invalid protocol"
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-3b42
     packages/zod/src/v3/types.ts:687-696
     packages/zod/src/v3/types.ts:720-729
     differs in: isValidIP / isValidCidr, ipv4Regex.test / ipv4CidrRegex.test, ipv6Regex.test / ipv6CidrRegex.test
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-a134
     packages/zod/src/v4/classic/schemas.ts:2079-2088
     packages/zod/src/v4/classic/schemas.ts:2462-2471
     differs in: set / nonoptional, Value / T, valueType / innerType, +3 more
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-802f
     packages/tsc/generate.ts:119-127
     packages/tsc/generate.ts:132-141
     differs in: numOmits / numPicks, omitKeys / pickKeys
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-132d
     packages/zod/src/v3/types.ts:1309-1317
     packages/zod/src/v3/types.ts:1577-1585
     differs in: minLength / minValue
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-9e5d
     packages/zod/src/v3/types.ts:2822-2830
     packages/zod/src/v3/types.ts:2851-2859
     differs in: partial / required, ZodOptional / deoptional
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-f76c
     packages/zod/src/v4/core/checks.ts:87-95
     packages/zod/src/v4/core/checks.ts:129-137
     differs in: "too_big" / "too_small", maximum / minimum
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-26af
     packages/zod/src/v4/core/schemas.ts:4488-4496
     packages/zod/src/v4/core/schemas.ts:4548-4556
     differs in: $ZodPipeInternals / $ZodCodecInternals, $ZodPipeDef / $ZodCodecDef
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-1b5b
     packages/zod/src/v4/mini/schemas.ts:1028-1036
     packages/zod/src/v4/mini/schemas.ts:1063-1071
     differs in: partial / exactPartial, ZodMiniOptional / ZodMiniExactOptional
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-47f7
     packages/zod/src/v4/classic/schemas.ts:2384-2391
     packages/zod/src/v4/classic/schemas.ts:2496-2503
     differs in: ZodDefault / ZodCatch, core.$ZodDefaultInternals / core.$ZodCatchInternals, core.$ZodDefault / core.$ZodCatch, +1 more
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-47f7
     packages/zod/src/v4/classic/schemas.ts:2392-2399
     packages/zod/src/v4/classic/schemas.ts:2504-2511
     differs in: ZodDefault / ZodCatch, "ZodDefault" / "ZodCatch", core.$ZodDefault / core.$ZodCatch, +2 more
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-1719
     packages/zod/src/v4/core/errors.ts:50-57
     packages/zod/src/v4/core/errors.ts:59-68
     differs in: $ZodIssueTooBig / $ZodIssueTooSmall, "too_big" / "too_small", maximum / minimum
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-fbd5
     packages/zod/src/v4/core/schemas.ts:3346-3353
     packages/zod/src/v4/core/schemas.ts:3434-3441
     identical
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-8606
     packages/zod/src/v4/core/schemas.ts:4062-4069
     packages/zod/src/v4/core/schemas.ts:4668-4675
     differs in: $ZodNullableDef / $ZodReadonlyDef, values / propValues, "values" / "propValues", +2 more
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-5258
     packages/zod/src/v4/core/to-json-schema.ts:621-628
     packages/zod/src/v4/core/to-json-schema.ts:640-647
     differs in: refSeen.def / parentSeen.def
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-b479
     packages/zod/src/v4/core/schemas.ts:4571-4577
     packages/zod/src/v4/core/schemas.ts:4577-4583
     differs in: left / right, def.in / def.out, left.then / right.then
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-e420
     packages/zod/src/v4/core/schemas.ts:4596-4602
     packages/zod/src/v4/core/schemas.ts:4602-4608
     differs in: def.transform / def.reverseTransform, def.out / def.in
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-6996
     packages/zod/src/v4/mini/schemas.ts:1370-1376
     packages/zod/src/v4/mini/schemas.ts:1633-1642
     differs in: set / nonoptional, Value / T, valueType / innerType, +3 more
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-4d9c
     packages/zod/src/v4/classic/parse.ts:38-43
     packages/zod/src/v4/classic/parse.ts:45-50
     differs in: encode / decode, core.output / core.input, core.input / core.output, +1 more
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-9600
     packages/zod/src/v4/classic/parse.ts:52-57
     packages/zod/src/v4/classic/parse.ts:59-64
     differs in: encodeAsync / decodeAsync, core.output / core.input, core.input / core.output, +1 more
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-a4b9
     packages/zod/src/v4/classic/schemas.ts:1772-1777
     packages/zod/src/v4/classic/schemas.ts:1797-1802
     differs in: ZodUnion / ZodXor, core.$ZodUnionInternals / core.$ZodXorInternals, core.$ZodUnion / core.$ZodXor
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-9a3f
     packages/zod/src/v4/core/parse.ts:191-196
     packages/zod/src/v4/core/parse.ts:209-214
     differs in: $Encode / $Decode, core.output / core.input, core.input / core.output
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-fa0a
     packages/zod/src/v4/core/parse.ts:226-231
     packages/zod/src/v4/core/parse.ts:244-249
     differs in: $EncodeAsync / $DecodeAsync, core.output / core.input, core.input / core.output
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-b436
     packages/zod/src/v4/classic/from-json-schema.ts:598-602
     packages/zod/src/v4/classic/from-json-schema.ts:603-607
     differs in: schema.exclusiveMinimum / schema.exclusiveMaximum, numberSchema.gt / numberSchema.lt, schema.minimum / schema.maximum
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-893f
     packages/zod/src/v4/classic/from-json-schema.ts:821-825
     packages/zod/src/v4/classic/from-json-schema.ts:828-832
     differs in: schema.anyOf / schema.oneOf, anyOfUnion / oneOfUnion, z.union / z.xor
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-d865
     packages/zod/src/v4/classic/parse.ts:66-70
     packages/zod/src/v4/classic/parse.ts:72-76
     differs in: safeEncode / safeDecode, core.output / core.input, core.input / core.output, +1 more
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-e9c6
     packages/zod/src/v4/classic/parse.ts:78-82
     packages/zod/src/v4/classic/parse.ts:84-88
     differs in: safeEncodeAsync / safeDecodeAsync, core.output / core.input, core.input / core.output, +1 more
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-f165
     packages/zod/src/v4/core/parse.ts:29-33
     packages/zod/src/v4/core/parse.ts:53-57
     differs in: _params / params
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-a76f
     packages/zod/src/v4/core/parse.ts:261-265
     packages/zod/src/v4/core/parse.ts:274-278
     differs in: $SafeEncode / $SafeDecode, core.output / core.input, core.input / core.output
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-7363
     packages/zod/src/v4/core/parse.ts:286-290
     packages/zod/src/v4/core/parse.ts:299-303
     differs in: $SafeEncodeAsync / $SafeDecodeAsync, core.output / core.input, core.input / core.output
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-4058
     packages/zod/src/v4/core/schemas.ts:2155-2159
     packages/zod/src/v4/core/schemas.ts:2254-2258
     identical
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-5ef9
     scripts/compile-fuzz.ts:180-184
     scripts/compile-fuzz.ts:185-189
     differs in: "default" / "prefault", default / prefault
 
-  3 duplicated lines (3 lines × 2 copies)
+  3 duplicated lines (3 lines × 2 copies)  dupes-f550
     packages/zod/src/v4/classic/schemas.ts:1613-1615
     packages/zod/src/v4/classic/schemas.ts:1617-1619
     differs in: pick / omit, Pick / Omit
 
 Private functions with the same name in several files (9)
 
-  _catch
+  _catch  dupes-7ed5
     1 packages/zod/src/v4/classic/schemas.ts:2513-2524
     2 packages/zod/src/v4/mini/schemas.ts:1677-1688
     2 versions, structured differently
 
-  _instanceof
+  _instanceof  dupes-1464
     1 packages/zod/src/v4/classic/schemas.ts:2866-2891
     2 packages/zod/src/v4/mini/schemas.ts:1925-1944
     2 versions, structured differently
 
-  _null
+  _null  dupes-92e3
     1 packages/zod/src/v4/classic/schemas.ts:1419-1421
     2 packages/zod/src/v4/mini/schemas.ts:784-786
     2 versions, structured differently
 
-  _undefined
+  _undefined  dupes-62ee
     1 packages/zod/src/v4/classic/schemas.ts:1406-1408
     2 packages/zod/src/v4/mini/schemas.ts:766-768
     2 versions, structured differently
 
-  _void
+  _void  dupes-96d1
     1 packages/zod/src/v4/classic/schemas.ts:1468-1470
     2 packages/zod/src/v4/mini/schemas.ts:850-852
     2 versions, structured differently
 
-  error
+  error  dupes-37c4
     1 packages/zod/src/v4/locales/pt-BR.ts:6-155
     2 packages/zod/src/v4/locales/pt.ts:6-153
     2 versions, structured differently
 
-  getTupleOptStart
+  getTupleOptStart  dupes-a44f
     1 packages/zod/src/v4/core/compile.ts:1820-1827
     2 packages/zod/src/v4/core/schemas.ts:3174-3181
     2 versions, structured differently
 
-  inSide
+  inSide  dupes-2683
     packages/zod/src/v4/classic/in-out.ts:23-25
     packages/zod/src/v4/mini/in-out.ts:23-25
     identical
 
-  outSide
+  outSide  dupes-8c75
     packages/zod/src/v4/classic/in-out.ts:18-20
     packages/zod/src/v4/mini/in-out.ts:18-20
     identical

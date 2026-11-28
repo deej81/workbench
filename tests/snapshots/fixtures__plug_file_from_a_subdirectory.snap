@@ -14,7 +14,7 @@ over limits file_lines: 2051
 history     518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
 
 ### Duplicated code: lines × copies
-- 11 × 2: lib/plug/conn.ex:862-872,1047-1057
+- 11 × 2: lib/plug/conn.ex:862-872,1047-1057  dupes-7ee0
   differs in: update_req_header / update_resp_header, get_req_header / get_resp_header, put_req_header / put_resp_header
-- 8 × 2: lib/plug/conn.ex:831-838,1016-1023
+- 8 × 2: lib/plug/conn.ex:831-838,1016-1023  dupes-3ee9
   differs in: delete_req_header / delete_resp_header, req_headers: / resp_headers:

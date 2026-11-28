@@ -94,7 +94,7 @@ pub fn hash(text: &str) -> String {
 }
 
 // The grammars' only extras besides whitespace are comments.
-fn comments(tree: &Tree) -> Vec<Range<usize>> {
+pub fn comments(tree: &Tree) -> Vec<Range<usize>> {
     let mut found = Vec::new();
     let mut cursor = tree.walk();
     loop {

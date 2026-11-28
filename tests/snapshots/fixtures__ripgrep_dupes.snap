@@ -4,43 +4,43 @@ expression: "run_on_fixture(\"ripgrep\", &[\"dupes\"])"
 ---
 Duplicated code (48 groups, 563 duplicated lines)
 
-  4 duplicated lines (4 lines × 2 copies)
+  4 duplicated lines (4 lines × 2 copies)  dupes-4853
     crates/ignore/src/walk.rs:331-334
     crates/ignore/src/walk.rs:344-347
     differs in: ty / md, ent.file_type / ent.metadata
     fix missed copies: d65966e "ignore: fix performance regression on Windows" didn't change crates/ignore/src/walk.rs:331
 
-  18 duplicated lines (18 lines × 2 copies)
+  18 duplicated lines (18 lines × 2 copies)  dupes-4c51
     crates/printer/src/standard.rs:606-623
     crates/printer/src/summary.rs:460-477
     differs in: Standard / Summary
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-d710
     crates/printer/src/json.rs:661-671
     crates/printer/src/standard.rs:725-735
     identical
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-e489
     crates/printer/src/standard.rs:837-845
     crates/printer/src/summary.rs:693-701
     identical
 
-  9 duplicated lines (9 lines × 2 copies)
+  9 duplicated lines (9 lines × 2 copies)  dupes-5023
     crates/printer/src/standard.rs:866-874
     crates/printer/src/summary.rs:725-733
     differs in: self.standard / self.summary
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-6eb7
     crates/core/flags/doc/help.rs:132-139
     crates/core/flags/doc/man.rs:50-57
     differs in: r" -{name}" / r"\fB\-{name}\fP", r" {var}" / r" \fI{var}\fP"
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-329a
     crates/pcre2/src/matcher.rs:353-357
     crates/regex/src/matcher.rs:448-452
     identical
 
-  40 duplicated lines (8 lines × 6 copies)
+  40 duplicated lines (8 lines × 6 copies)  dupes-e1b2
     crates/core/flags/defs.rs:485-492
     crates/core/flags/defs.rs:553-560
     crates/core/flags/defs.rs:3879-3886
@@ -49,18 +49,18 @@ Duplicated code (48 groups, 563 duplicated lines)
     crates/core/flags/defs.rs:7040-7047
     differs in: args.binary / args.buffer / args.mmap / …, BinaryMode::SearchAndSuppress / BufferMode::Block / BufferMode::Line / …, BinaryMode::Auto / BufferMode::Auto / MmapMode::Never / …
 
-  28 duplicated lines (28 lines × 2 copies)
+  28 duplicated lines (28 lines × 2 copies)  dupes-a4e6
     crates/searcher/src/searcher/core.rs:543-570
     crates/searcher/src/searcher/core.rs:604-631
     differs in: sink_before_context / sink_other_context, SinkContextKind::Before / SinkContextKind::Other
 
-  22 duplicated lines (11 lines × 3 copies)
+  22 duplicated lines (11 lines × 3 copies)  dupes-e9ca
     crates/searcher/src/searcher/core.rs:553-563
     crates/searcher/src/searcher/core.rs:584-594
     crates/searcher/src/searcher/core.rs:614-624
     differs in: SinkContextKind::Before / SinkContextKind::After / SinkContextKind::Other
 
-  20 duplicated lines (5 lines × 5 copies)
+  20 duplicated lines (5 lines × 5 copies)  dupes-3391
     crates/core/flags/defs.rs:1488-1492
     crates/core/flags/defs.rs:4046-4050
     crates/core/flags/defs.rs:5798-5802
@@ -68,200 +68,200 @@ Duplicated code (48 groups, 563 duplicated lines)
     crates/core/flags/defs.rs:7923-7927
     differs in: "--debug can only be enabled" / "--line-regexp has no negation" / "--pcre2-version has no negation" / …, args.logging / args.boundary / args.special, LoggingMode::Debug / BoundaryMode::Line / SpecialMode::VersionPCRE2 / …
 
-  20 duplicated lines (20 lines × 2 copies)
+  20 duplicated lines (20 lines × 2 copies)  dupes-a97c
     crates/core/flags/lowargs.rs:561-580
     crates/core/flags/lowargs.rs:595-614
     differs in: FieldContextSeparator / FieldMatchSeparator
 
-  18 duplicated lines (9 lines × 3 copies)
+  18 duplicated lines (9 lines × 3 copies)  dupes-9ff4
     crates/core/flags/lowargs.rs:743-751
     crates/core/flags/lowargs.rs:752-760
     crates/core/flags/lowargs.rs:761-769
     differs in: SortModeKind::LastModified / SortModeKind::LastAccessed / SortModeKind::Created, md.modified / md.accessed / md.created, "sorting by last modified isn't supporte… / "sorting by last accessed isn't supporte… / "sorting by creation time isn't supporte…
 
-  16 duplicated lines (16 lines × 2 copies)
+  16 duplicated lines (16 lines × 2 copies)  dupes-ed90
     crates/printer/src/jsont.rs:94-109
     crates/printer/src/jsont.rs:119-134
     differs in: Match / Context, "Match" / "Context"
 
-  15 duplicated lines (5 lines × 4 copies)
+  15 duplicated lines (5 lines × 4 copies)  dupes-1813
     crates/core/flags/defs.rs:673-677
     crates/core/flags/defs.rs:3290-3294
     crates/core/flags/defs.rs:5674-5678
     crates/core/flags/defs.rs:6548-6552
     differs in: "flag has no negation" / "--passthru has no negation" / "--smart-case flag has no negation", args.case / args.context, CaseMode::Sensitive / CaseMode::Insensitive / ContextMode::Passthru / …
 
-  15 duplicated lines (5 lines × 4 copies)
+  15 duplicated lines (5 lines × 4 copies)  dupes-a969
     crates/core/flags/defs.rs:1298-1302
     crates/core/flags/defs.rs:1361-1365
     crates/core/flags/defs.rs:2212-2216
     crates/core/flags/defs.rs:2257-2264
     differs in: "--count can only be enabled" / "--count-matches can only be enabled" / "--files-with-matches can only be enable… / …, SearchMode::Count / SearchMode::CountMatches / SearchMode::FilesWithMatches / …
 
-  15 duplicated lines (5 lines × 4 copies)
+  15 duplicated lines (5 lines × 4 copies)  dupes-43f2
     crates/core/flags/defs.rs:3936-3940
     crates/core/flags/defs.rs:3989-3996
     crates/core/flags/defs.rs:7810-7814
     crates/core/flags/defs.rs:7863-7867
     differs in: "--line-number has no automatic negation… / "--no-line-number has no automatic negat… / "--with-filename has no defined negation… / …, args.line_number / args.with_filename, true / false
 
-  15 duplicated lines (15 lines × 2 copies)
+  15 duplicated lines (15 lines × 2 copies)  dupes-5cac
     crates/core/flags/defs.rs:6727-6741
     crates/core/flags/defs.rs:6829-6843
     differs in: false / true
 
-  15 duplicated lines (15 lines × 2 copies)
+  15 duplicated lines (15 lines × 2 copies)  dupes-de9f
     crates/globset/src/lib.rs:706-720
     crates/globset/src/lib.rs:745-759
     differs in: is_match / matches_all, s.is_match / s.matches_all
 
-  14 duplicated lines (14 lines × 2 copies)
+  14 duplicated lines (14 lines × 2 copies)  dupes-c874
     crates/ignore/src/dir.rs:432-445
     crates/ignore/src/dir.rs:446-459
     differs in: ig_matcher / gi_matcher, ignore / git_ignore, i.has_ignore / i.has_git_ignore, +1 more
 
-  14 duplicated lines (14 lines × 2 copies)
+  14 duplicated lines (14 lines × 2 copies)  dupes-7247
     crates/searcher/src/testutil.rs:693-706
     crates/searcher/src/testutil.rs:710-723
     differs in: search_reader / search_slice, searcher.search_reader / searcher.search_slice, "reader-{}" / "slice-{}"
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-5b0a
     crates/regex/src/literal.rs:320-332
     crates/regex/src/literal.rs:336-348
     differs in: extract_class_unicode / extract_class_bytes, hir::ClassUnicode / hir::ClassBytes, self.class_over_limit_unicode / self.class_over_limit_bytes, +1 more
 
-  13 duplicated lines (13 lines × 2 copies)
+  13 duplicated lines (13 lines × 2 copies)  dupes-78e1
     crates/regex/src/strip.rs:69-81
     crates/regex/src/strip.rs:82-94
     differs in: Unicode / Bytes, hir::ClassUnicode / hir::ClassBytes, hir::ClassUnicodeRange / hir::ClassBytesRange, +1 more
 
-  12 duplicated lines (6 lines × 3 copies)
+  12 duplicated lines (6 lines × 3 copies)  dupes-fd8d
     crates/core/flags/defs.rs:7278-7283
     crates/core/flags/defs.rs:7428-7433
     crates/core/flags/defs.rs:7500-7505
     differs in: TypeChange::Select / TypeChange::Clear / TypeChange::Negate
 
-  12 duplicated lines (12 lines × 2 copies)
+  12 duplicated lines (12 lines × 2 copies)  dupes-2ba8
     crates/printer/src/standard.rs:909-920
     crates/printer/src/standard.rs:924-935
     differs in: from_match / from_context, mat / ctx, SinkMatch / SinkContext, +1 more
 
-  12 duplicated lines (12 lines × 2 copies)
+  12 duplicated lines (12 lines × 2 copies)  dupes-82ae
     crates/printer/src/standard.rs:1403-1415
     crates/printer/src/standard.rs:1415-1426
     differs in: "WARNING: stopped searching binary file … / "binary file matches (found {:?} byte ar…
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-66a9
     crates/searcher/src/testutil.rs:547-557
     crates/searcher/src/testutil.rs:633-643
     differs in: false / true, "byline-noterm-nonumber-heaplimit" / "multiline-nonumber-heaplimit", expected_reader.clone / expected_slice.clone
 
-  10 duplicated lines (5 lines × 3 copies)
+  10 duplicated lines (5 lines × 3 copies)  dupes-9079
     crates/core/flags/defs.rs:1541-1545
     crates/core/flags/defs.rs:4400-4404
     crates/core/flags/defs.rs:6162-6166
     differs in: args.dfa_size_limit / args.max_filesize / args.regex_size_limit, convert::human_readable_usize / convert::human_readable_u64
 
-  10 duplicated lines (5 lines × 3 copies)
+  10 duplicated lines (5 lines × 3 copies)  dupes-6620
     crates/core/flags/defs.rs:2032-2036
     crates/core/flags/defs.rs:3476-3480
     crates/core/flags/defs.rs:3520-3524
     differs in: args.patterns / args.inputs, PatternSource::File / InputSource::LineTerminated / InputSource::NulTerminated
 
-  10 duplicated lines (5 lines × 3 copies)
+  10 duplicated lines (5 lines × 3 copies)  dupes-56d3
     crates/core/flags/defs.rs:2572-2576
     crates/core/flags/defs.rs:3229-3233
     crates/core/flags/defs.rs:5981-5985
     differs in: args.globs / args.iglobs / args.pre_glob
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-dbc6
     crates/ignore/src/types.rs:385-394
     crates/ignore/src/types.rs:399-408
     differs in: select / negate, Selection::Select / Selection::Negate
 
-  10 duplicated lines (10 lines × 2 copies)
+  10 duplicated lines (10 lines × 2 copies)  dupes-80f6
     crates/regex/src/literal.rs:352-361
     crates/regex/src/literal.rs:365-374
     differs in: class_over_limit_unicode / class_over_limit_bytes, hir::ClassUnicode / hir::ClassBytes
 
-  8 duplicated lines (4 lines × 3 copies)
+  8 duplicated lines (4 lines × 3 copies)  dupes-0c81
     crates/core/flags/defs.rs:190-193
     crates/core/flags/defs.rs:375-378
     crates/core/flags/defs.rs:1035-1038
     differs in: set_after / set_before / set_both
 
-  8 duplicated lines (4 lines × 3 copies)
+  8 duplicated lines (4 lines × 3 copies)  dupes-a069
     crates/core/flags/defs.rs:4102-4105
     crates/core/flags/defs.rs:4276-4279
     crates/core/flags/defs.rs:4340-4343
     differs in: args.max_bytes / args.max_count / args.max_depth, convert::u64 / convert::usize
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-7ade
     crates/core/search.rs:421-428
     crates/core/search.rs:429-436
     differs in: Printer::Standard / Printer::Summary
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-7a7d
     crates/core/search.rs:458-465
     crates/core/search.rs:466-473
     differs in: Printer::Standard / Printer::Summary
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-b5df
     crates/printer/src/color.rs:331-338
     crates/printer/src/color.rs:339-346
     differs in: SpecType::Fg / SpecType::Bg, SpecValue::Fg / SpecValue::Bg
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-2435
     crates/core/flags/defs.rs:1422-1428
     crates/core/flags/defs.rs:4551-4557
     differs in: args.crlf / args.multiline, args.null_data / args.stop_on_nonmatch
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-aa4b
     crates/ignore/src/dir.rs:1133-1139
     crates/ignore/src/dir.rs:1149-1155
     differs in: dot_git_line / commondir_line, git_dir_path / git_commondir_file
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-455a
     crates/ignore/src/walk.rs:999-1005
     crates/ignore/src/walk.rs:1018-1024
     differs in: sort_by_file_path / sort_by_file_name, Path / OsStr, Sorter::ByPath / Sorter::ByName
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-79e6
     crates/printer/src/jsont.rs:86-92
     crates/printer/src/jsont.rs:111-117
     differs in: Match / Context
 
-  7 duplicated lines (7 lines × 2 copies)
+  7 duplicated lines (7 lines × 2 copies)  dupes-78e1
     crates/regex/src/strip.rs:104-110
     crates/regex/src/strip.rs:111-117
     differs in: HirKind::Concat / HirKind::Alternation, Hir::concat / Hir::alternation
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-3722
     crates/core/flags/defs.rs:1816-1821
     crates/core/flags/defs.rs:1924-1929
     differs in: FieldContextSeparator / FieldMatchSeparator, args.field_context_separator / args.field_match_separator
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-c592
     crates/core/flags/defs.rs:5411-5416
     crates/core/flags/defs.rs:6967-6972
     differs in: "--null-data has no negation" / "--stop-on-nonmatch has no negation", args.crlf / args.stop_on_nonmatch, false / true, +2 more
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-6e12
     crates/printer/src/standard.rs:1282-1287
     crates/printer/src/standard.rs:1287-1292
     differs in: m.start / m.end, self.end_color_match / self.start_color_match
 
-  6 duplicated lines (6 lines × 2 copies)
+  6 duplicated lines (6 lines × 2 copies)  dupes-1190
     crates/searcher/src/searcher/glue.rs:133-138
     crates/searcher/src/searcher/glue.rs:345-350
     identical
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-f591
     crates/core/flags/defs.rs:4155-4159
     crates/core/flags/defs.rs:7114-7118
     differs in: max / threads, convert::u64 / convert::usize, args.max_columns / args.threads
 
-  5 duplicated lines (5 lines × 2 copies)
+  5 duplicated lines (5 lines × 2 copies)  dupes-da06
     crates/ignore/src/gitignore.rs:697-701
     crates/ignore/src/gitignore.rs:711-715
     differs in: "git/config" / "git/ignore"

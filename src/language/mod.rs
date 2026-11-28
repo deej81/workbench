@@ -81,6 +81,15 @@ pub trait Language: Sync {
         node.child_by_field_name("name")?.utf8_text(source).ok()
     }
 
+    /// The name of the function or other item `node` defines, like a module
+    /// or class, if it has one, so code can be placed by what it's in.
+    fn item_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+        if self.is_function(node, source) {
+            return self.function_name(node, source);
+        }
+        node.child_by_field_name("name")?.utf8_text(source).ok()
+    }
+
     /// The name of the module-private function `node` defines, if it defines
     /// one. Modules each keep their own helpers like these, so ones sharing a
     /// name across modules are often copies. Methods are left out, since a

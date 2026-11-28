@@ -45,6 +45,16 @@ impl Language for Rust {
         matches!(node.kind(), "function_item" | "closure_expression")
     }
 
+    // An impl is known by its type, as one type's methods are all in its impls.
+    fn item_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+        let field = if node.kind() == "impl_item" {
+            "type"
+        } else {
+            "name"
+        };
+        node.child_by_field_name(field)?.utf8_text(source).ok()
+    }
+
     // Free functions only: those in an impl or trait are methods, and those
     // nested in a function belong to it. Each binary has its own `main`.
     fn private_function<'t>(

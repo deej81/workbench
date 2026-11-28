@@ -9,6 +9,8 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench validate [--warn]    list every value over a measure's fail limit
   workbench dupes                list duplicated code
   workbench layout               list features laid out unlike their siblings
+  workbench review ID --reason TEXT
+                                 record a tool finding as reviewed and fine
   workbench report [--out PATH]  write an HTML report of metrics over git history
   workbench report --text        print the report as compact text, for agents
   workbench file PATH            print what workbench knows about one file

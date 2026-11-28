@@ -12,6 +12,7 @@ use crate::measures::stats::Summary;
 use crate::measures::{Health, PluginError, BEST_SCORE};
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
+use crate::tools::reviewed::Reviewed;
 use points::Points;
 use scores::{Cause, Trend, MIN_SCORE_CHANGE};
 
@@ -213,12 +214,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let hotspots = hotspots(head, &changes, &versions, hotspot_config, &measures);
     let first_in_window = commits.partition_point(|c| c.time < window_start);
     let (getting_worse, getting_better) = trends(&versions, first_in_window, &measures);
-    // Duplicates and layout come from the working tree rather than HEAD,
-    // because they reuse the same walks as `workbench dupes` and `layout`.
-    let mut found = dupes::find(root)?;
-    found.add_history(root)?;
-    let dupes::Found { groups, namesakes } = found;
-    let layout = layout::find(root)?;
+    let (dupes::Found { groups, namesakes }, layout) = tool_findings(root)?;
     let uncommitted = copies::uncommitted(root, &groups, &versions);
     let snippets = copies::snippets(root, &groups);
 
@@ -240,6 +236,19 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         uncommitted,
         snippets,
     })
+}
+
+/// Duplicates and layout come from the working tree rather than HEAD, because
+/// they reuse the same walks as `workbench dupes` and `layout`, and leave out
+/// what's been reviewed as they do.
+fn tool_findings(root: &Path) -> io::Result<(dupes::Found, Vec<layout::Group>)> {
+    let reviewed = Reviewed::load(root)?;
+    let mut found = dupes::find(root)?;
+    found.drop_reviewed(root, &reviewed)?;
+    found.add_history(root)?;
+    let mut layout = layout::find(root)?;
+    layout::drop_reviewed(&mut layout, &reviewed);
+    Ok((found, layout))
 }
 
 fn repo_name(root: &Path) -> String {

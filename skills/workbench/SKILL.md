@@ -28,7 +28,7 @@ src/report/mod.rs  health 6.7 -> 5.8
 Warnings follow the problems. Code your changes added that may duplicate other code is one, never a problem, since duplicate detection finds code alike in structure and can't tell a copy from a coincidence, or a deliberate copy from a mistake:
 
 ```
-Warning: possible duplicate
+Warning: possible duplicate  dupes-a3f9
   new       src/billing.rs:40-58
   existing  src/orders.rs:12-30
   differs in: invoice / order, Invoice.total / Order.total
@@ -37,7 +37,7 @@ Warning: possible duplicate
 
 `new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both and decide whether they're copies that must stay in step. If they are, reuse the existing code or extract a shared function that both call, and run `check` again. If there's no `existing` line, the matches are all in code you wrote.
 
-Duplication is fine when the copies can drift apart without anything breaking, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
+Duplication is fine when the copies can drift apart without anything breaking, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check. If they agree, record it as reviewed (see Reviewing findings).
 
 A file's health is its score from 1 to 10 before and after your changes, lowered by every value over a `warn` limit. Function length is a function's own lines, leaving out functions nested in it, and nesting counts control flow, not indentation. Fix a failure the way its last line says, and run `check` again. Code that was over a limit before and that you didn't touch isn't reported.
 
@@ -97,6 +97,14 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 - Check whether it was already split: sibling files next to it mean the work may be done or underway.
 - Run `workbench file <path>`. Its history, peak size and score trend separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
 - Run `workbench measure function-lines <path>` to see which functions make it long, one per line as `name start-end lines`. Lines are a function's own, leaving out functions nested in it. `nesting-depth` gives each function's control-flow nesting the same way, and `file-lines` the file's length.
+
+## Reviewing findings
+
+Each tool finding is printed with an id, like `dupes-a3f9` or `layout-7c21`. Once one has been judged fine, `workbench review <id> --reason "..."` records it in `.workbench/reviewed.toml`, which is committed, and it's left out of `check`, `validate`, `dupes`, `layout` and the report until the code it's about changes. Only record a finding the user agrees is fine, since a review hides it from everyone. Write the reason for whoever sees the finding next, as it's shown to them if it comes back. Several findings sharing an id, like copied blocks between the same functions, are reviewed together.
+
+A finding back since its code changed says `previously reviewed: "<reason>", since changed`. Check whether the reason still holds for the code as it is now, and if it does, review it again. A duplicate whose copies a fix missed comes back saying `but a fix missed copies`, as that shows they had to stay in step after all. `workbench validate --warn` warns of a `stale review` that matches nothing found now, like one of code since deleted; remove it from the file.
+
+Measures can't be reviewed. A value over a limit that's fine calls for a higher limit or an ignored path.
 
 ## Skipping paths
 

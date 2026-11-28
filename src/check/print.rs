@@ -8,6 +8,7 @@ use crate::config;
 use crate::report;
 use crate::tools::dupes;
 use crate::tools::layout;
+use crate::tools::reviewed::Record;
 
 pub fn print(root: &Path, base: &str) -> ExitCode {
     let found = match super::introduced(root, base) {
@@ -66,6 +67,7 @@ fn print_found(found: &Found) -> ExitCode {
     print_warnings(&found.health);
     found.dupes.iter().for_each(print_dupe);
     print_layout(&found.layout);
+    found.stale.iter().for_each(print_stale);
     if found.failures() == 0 {
         ExitCode::SUCCESS
     } else {
@@ -87,7 +89,7 @@ fn print_warnings(health: &[FileHealth]) {
 /// Copies are labelled new and existing only where some changed.
 fn print_dupe(dupe: &Dupe) {
     println!();
-    println!("Warning: possible duplicate");
+    println!("Warning: possible duplicate  {}", dupe.review.id());
     let labelled = [("new", &dupe.new), ("existing", &dupe.existing)];
     for (label, copies) in labelled {
         for copy in copies {
@@ -105,6 +107,9 @@ fn print_dupe(dupe: &Dupe) {
         }
     }
     println!("  {}", dupes::describe_differences(&dupe.differences));
+    if let Some(line) = &dupe.review.previously {
+        println!("  {line}");
+    }
     if dupe.new.is_empty() || dupe.existing.is_empty() {
         println!("  These match in structure, which doesn't make them copies. If a fix to one would need to reach the others, extract one shared version; if not, leave them.");
     } else {
@@ -186,4 +191,13 @@ fn print_finding(path: &Path, finding: &Finding, indent: &str) {
         .was
         .map_or(String::new(), |was| format!(", was {was}"));
     println!("{indent}{}{unit} ({level} {limit}){was}", finding.value);
+}
+
+fn print_stale(record: &Record) {
+    println!();
+    println!("Warning: stale review");
+    for line in record.describe() {
+        println!("  {line}");
+    }
+    println!("  It matches nothing found now, so it can be removed from .workbench/reviewed.toml.");
 }

@@ -8,6 +8,7 @@ use super::{
 use crate::measures::stats::Summary;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
+use crate::tools::reviewed::Review;
 
 // Enough to see the pattern and where to start; the HTML report lists them all.
 const MAX_FILES_PER_GROUP: usize = 5;
@@ -169,11 +170,13 @@ pub fn layout(text: &mut String, groups: &[layout::Group]) {
         for gap in &group.gaps {
             let _ = writeln!(
                 text,
-                "- {}  missing for {}, like {}",
+                "- {}  missing for {}, like {}  {}",
                 gap.role,
                 gap.missing.join(", "),
-                gap.example.display()
+                gap.example.display(),
+                gap.review.id()
             );
+            previously(text, &gap.review);
         }
         for scattered in &group.scattered {
             let places: Vec<String> = scattered
@@ -183,11 +186,20 @@ pub fn layout(text: &mut String, groups: &[layout::Group]) {
                 .collect();
             let _ = writeln!(
                 text,
-                "- {} in a different place per sibling: {}",
+                "- {} in a different place per sibling: {}  {}",
                 scattered.kind,
-                places.join("; ")
+                places.join("; "),
+                scattered.review.id()
             );
+            previously(text, &scattered.review);
         }
+    }
+}
+
+/// Why a finding reported again was reviewed before.
+fn previously(text: &mut String, review: &Review) {
+    if let Some(line) = &review.previously {
+        let _ = writeln!(text, "  {line}");
     }
 }
 
@@ -302,10 +314,11 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut
     for group in groups {
         let _ = writeln!(
             text,
-            "- {} × {}: {}",
+            "- {} × {}: {}  {}",
             group.lines(),
             group.copies.len(),
-            copy_files(group).join(", ")
+            copy_files(group).join(", "),
+            group.review.id()
         );
         let _ = writeln!(
             text,
@@ -315,6 +328,7 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut
         if let Some(line) = dupes::describe_partial_fixes(&group.partial_fixes) {
             let _ = writeln!(text, "  {line}");
         }
+        previously(text, &group.review);
     }
     if let Some(cut) = cut {
         let _ = writeln!(text, "{cut}");
@@ -355,31 +369,18 @@ fn namesakes(text: &mut String, namesakes: &[Namesakes]) {
         "\n### Same name: private functions in several files, alike enough to be copies\n",
     );
     for namesake in namesakes.iter().take(TOP_FINDINGS) {
-        let mut shown = 0;
-        let mut versions: Vec<String> = Vec::new();
-        for copies in &namesake.versions {
-            let copies: Vec<String> = copies
-                .iter()
-                .take(MAX_FILES_PER_GROUP - shown)
-                .map(|copy| {
-                    let (start, end) = (copy.lines.start(), copy.lines.end());
-                    format!("{}:{start}-{end}", copy.path.display())
-                })
-                .collect();
-            shown += copies.len();
-            if !copies.is_empty() {
-                versions.push(copies.join(", "));
-            }
-        }
-        let mut line = versions.join(" | ");
-        if namesake.copies() > shown {
-            let _ = write!(line, ", +{} more", namesake.copies() - shown);
-        }
-        let _ = writeln!(text, "- {}: {line}", namesake.name);
+        let _ = writeln!(
+            text,
+            "- {}: {}  {}",
+            namesake.name,
+            namesake_copies(namesake),
+            namesake.review.id()
+        );
         let _ = writeln!(text, "  {}", namesake.describe());
         if let Some(line) = dupes::describe_partial_fixes(&namesake.partial_fixes) {
             let _ = writeln!(text, "  {line}");
         }
+        previously(text, &namesake.review);
     }
     if namesakes.len() > TOP_FINDINGS {
         let _ = writeln!(
@@ -388,6 +389,31 @@ fn namesakes(text: &mut String, namesakes: &[Namesakes]) {
             namesakes.len()
         );
     }
+}
+
+/// The first few copies, with versions that differ in structure split by `|`.
+fn namesake_copies(namesake: &Namesakes) -> String {
+    let mut shown = 0;
+    let mut versions: Vec<String> = Vec::new();
+    for copies in &namesake.versions {
+        let copies: Vec<String> = copies
+            .iter()
+            .take(MAX_FILES_PER_GROUP - shown)
+            .map(|copy| {
+                let (start, end) = (copy.lines.start(), copy.lines.end());
+                format!("{}:{start}-{end}", copy.path.display())
+            })
+            .collect();
+        shown += copies.len();
+        if !copies.is_empty() {
+            versions.push(copies.join(", "));
+        }
+    }
+    let mut line = versions.join(" | ");
+    if namesake.copies() > shown {
+        let _ = write!(line, ", +{} more", namesake.copies() - shown);
+    }
+    line
 }
 
 /// How many versions went unscored because a repo's own measure failed, and

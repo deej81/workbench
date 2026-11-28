@@ -8,6 +8,8 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench validate [--warn]    list every value over a measure's fail limit
   workbench dupes                list duplicated code
   workbench layout               list features laid out unlike their siblings
+  workbench review ID --reason TEXT
+                                 record a tool finding as reviewed and fine
   workbench report [--out PATH]  write an HTML report of metrics over git history
   workbench report --text        print the report as compact text, for agents
   workbench file PATH            print what workbench knows about one file
@@ -40,11 +42,24 @@ Unlike check, it covers every file, not only what changed. Exits 1 if there
 are any failures.
 
   --warn  also list warnings, which don't fail it: values over a warn limit,
-          and findings of the tools .workbench/config.toml runs in check
+          findings of the tools .workbench/config.toml runs in check, and
+          reviews of those tools' findings that match none now
 "
         }
         "dupes" => "workbench dupes: list duplicated code\n",
         "layout" => "workbench layout: list features laid out unlike their siblings\n",
+        "review" => {
+            "\
+workbench review ID --reason TEXT: record a tool finding as reviewed and fine
+
+IDs like dupes-a3f9 are printed with each finding. It's recorded in
+.workbench/reviewed.toml, to commit, and left out of check, validate, dupes,
+layout and the report until the code it's about changes, when it's listed
+again with its reason.
+
+  --reason TEXT  why it's fine, required
+"
+        }
         "report" => {
             "\
 workbench report [--out PATH | --text]: write an HTML report of metrics over git history

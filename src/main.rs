@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use help::{help, PRIMER};
 use measures::stats::{self, Summary};
 use measures::{built_in, plugins};
+use tools::reviewed::{self, Review, Reviewed};
 use tools::{dupes, layout};
 
 mod check;
@@ -71,6 +72,7 @@ fn run(root: &Path, cwd: &Path, args: &[&str]) -> ExitCode {
         ["validate", "--warn"] => check::print_validate(root, check::Level::Warn),
         ["dupes"] => print_dupes(root),
         ["layout"] => print_layout(root),
+        ["review", id, "--reason", reason] => run_review(root, id, reason),
         ["trust"] => run_trust(root),
         ["check"] => check::print(root, "HEAD"),
         ["check", "--base", base] => check::print(root, base),
@@ -141,6 +143,7 @@ fn print_by_language(files: &[(PathBuf, built_in::Measures)]) {
 
 fn print_dupes(root: &Path) -> ExitCode {
     let found = match dupes::find(root).and_then(|mut found| {
+        found.drop_reviewed(root, &Reviewed::load(root)?)?;
         found.add_history(root)?;
         Ok(found)
     }) {
@@ -178,10 +181,11 @@ fn print_groups(groups: &[dupes::Group]) {
     for group in groups {
         println!();
         println!(
-            "  {} duplicated lines ({} lines × {} copies)",
+            "  {} duplicated lines ({} lines × {} copies)  {}",
             group.duplicated_lines(),
             group.lines(),
-            group.copies.len()
+            group.copies.len(),
+            group.review.id()
         );
         for copy in &group.copies {
             println!(
@@ -195,6 +199,7 @@ fn print_groups(groups: &[dupes::Group]) {
         if let Some(line) = dupes::describe_partial_fixes(&group.partial_fixes) {
             println!("    {line}");
         }
+        print_previously(&group.review);
     }
 }
 
@@ -205,7 +210,7 @@ fn print_namesakes(namesakes: &[dupes::Namesakes]) {
     );
     for namesake in namesakes {
         println!();
-        println!("  {}", namesake.name);
+        println!("  {}  {}", namesake.name, namesake.review.id());
         for (version, copies) in namesake.versions.iter().enumerate() {
             // Numbered only when there's more than one, to tell them apart.
             let label = if namesake.versions.len() > 1 {
@@ -226,11 +231,15 @@ fn print_namesakes(namesakes: &[dupes::Namesakes]) {
         if let Some(line) = dupes::describe_partial_fixes(&namesake.partial_fixes) {
             println!("    {line}");
         }
+        print_previously(&namesake.review);
     }
 }
 
 fn print_layout(root: &Path) -> ExitCode {
-    let groups = match layout::find(root) {
+    let groups = match layout::find(root).and_then(|mut groups| {
+        layout::drop_reviewed(&mut groups, &Reviewed::load(root)?);
+        Ok(groups)
+    }) {
         Ok(groups) => groups,
         Err(err) => {
             eprintln!("workbench: {err}");
@@ -248,6 +257,26 @@ fn print_layout(root: &Path) -> ExitCode {
         print!("{text}");
     }
     ExitCode::SUCCESS
+}
+
+/// Why a finding reported again was reviewed before.
+fn print_previously(review: &Review) {
+    if let Some(line) = &review.previously {
+        println!("    {line}");
+    }
+}
+
+fn run_review(root: &Path, id: &str, reason: &str) -> ExitCode {
+    match reviewed::review(root, id, reason) {
+        Ok(done) => {
+            println!("{done}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn run_init(root: &Path, with_skill: bool) -> ExitCode {

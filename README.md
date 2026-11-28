@@ -14,6 +14,7 @@ Early. What works today:
 - Hotspots: changes in the last 90 days × points lost from the file's health score, restarting the count after a file is rewritten, for files changed at least 3 times, and the files whose score fell or rose most over those days
 - Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir, plus private functions sharing a name in several files, and fixes that changed some copies and not the others
 - Sibling layout: features built alike, like several games, that keep the same kind of file in different places
+- Reviewed findings: `workbench review` records a tool finding as fine in `.workbench/reviewed.toml`, leaving it out until the code it's about changes
 - An HTML report with a Metrics tab charting these over the repo's git history, including a repo-wide health score weighted by lines, a section per language, a tab for each kind of finding, and a page per listed file with its score history
 
 Languages detected: Rust, TypeScript, JavaScript, Elixir, CSS, Shell and Markdown. Nothing is stored yet; each run reads git history from scratch.
@@ -32,6 +33,7 @@ workbench check          # problems your uncommitted changes introduced (or --ba
 workbench validate       # every value over a fail limit, changed or not (--warn for warnings too)
 workbench dupes          # all duplicated code
 workbench layout         # features laid out unlike their siblings
+workbench review <id> --reason "..."  # record a tool finding as reviewed and fine
 workbench report         # writes .workbench/report.html (or --out <path>)
 workbench report --text  # the report as compact text, for agents
 workbench file <path>    # what workbench knows about one file
@@ -124,6 +126,8 @@ Each file version scores from 1 to 10: 10, less 2 points for every warn-to-fail 
 
 Workbench reports two things: metrics, which it measures and charts over time, and findings, which are places worth a look. A finding is a prompt, not a verdict; some turn out to be deliberate. The checks that find them from the code alone, duplicate detection and sibling layout, are what the config calls tools, and their findings only ever warn.
 
+Once someone has judged a tool finding fine, `workbench review <id> --reason "..."` records it, by the id each finding is printed with, like `dupes-a3f9`. The finding is then left out of `check`, `validate`, the tool's own command and the report until what was reviewed changes, when it's reported again with its reason. A finding is matched by what it's about, from paths and names alone so it survives upgrades to workbench and its grammars: for duplicated code, each copy's file and the functions and types it's in, so moving a copy within its file keeps the review, and for layout, the siblings and the role or kind of file. What was reviewed is kept as a hash: of each copy's code without comments or layout, or of which siblings lack the role or where each keeps the kind of file. A copy added makes a different finding, and several copied blocks between the same functions are one. A duplicate whose copies a fix missed is reported regardless, since that shows they had to stay in step. `validate --warn` warns of a review matching nothing now, so it can be removed. Measures can't be reviewed: a value that's fine calls for a higher limit or an ignored path.
+
 - **Sibling layout.** `workbench layout` finds features built the same way, like three games, from their paths alone. A feature's name at the start of a path component, as in `live/countdown_live.ex`, gives the file a role, `live/{}_live.ex`. Names sharing many roles are grouped as siblings, merging the most alike first so a feature resembling one sibling isn't chained on. It reports roles most siblings have and some lack, and one kind of file, like `components.ex`, in a different place per sibling. Only text files count, a kind of file needs the feature's name in its own name or directory, and a group needs three siblings, since two can't outvote each other.
 - **Hotspots.** Rank code by change frequency × points lost from its health score, showing the readings over limits that lost them. Code that's hard to work with and keeps changing is where refactoring pays off first. Files that have lost nothing drop out, however big they are.
 - **Data clumps.** Find groups of parameters that keep appearing together across functions, like `(start, end, tz)`. These usually want to become a type.
@@ -170,6 +174,18 @@ fail    = 0
 - Workbench measures each version of a file once and reuses the result, until the command or a file in `.workbench/measures/` changes, so the number must depend only on the file's contents and path.
 - Printing anything but one whole number, exiting non-zero, or taking over 10 seconds is an error naming the measure and the file, never a silent 0. `grep -c` exits 1 when it finds nothing, hence the `|| true` above.
 - Plugins run code from the repo, so workbench skips them, naming each, until you've reviewed them and run `workbench trust`. `workbench trust` shows each command and the files it covers: those the command names, and everything in `.workbench/measures/`, since one script can call another. Changing any of them needs trusting again. Trust is recorded outside the repo, in `$XDG_STATE_HOME/workbench/trusted` (`~/.local/state` by default), so a repo can't trust itself.
+
+#### Reviewed findings
+
+`.workbench/reviewed.toml`, also committed, lists the tool findings reviewed as fine. `workbench review` writes it, replacing any earlier review of the same finding. Each entry has the tool, the fields saying what the finding is about, a hash of what was reviewed, and the reason:
+
+```toml
+[[reviewed]]
+tool = "dupes"
+copies = ["src/billing.rs: Invoice.total", "src/orders.rs: Order.total"]
+state = "b6d2184aa4c893a0"
+reason = "Invoices and orders are priced by different rules, which change apart."
+```
 
 Other settings are still constants in `src/config.rs`, and will move into the config file. Some, like the duplicate threshold, are judgement calls an agent may want to vary for a repo.
 

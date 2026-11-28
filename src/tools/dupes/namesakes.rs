@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use super::{describe_differences, differences, Leaves, Location, PartialFix};
 use crate::config;
+use crate::tools::reviewed::Review;
 
 /// How many times each name or value appears in a definition.
 type Words<'a> = HashMap<&'a [u8], usize>;
@@ -29,6 +30,7 @@ pub struct Namesakes {
     pub differences: Vec<Vec<String>>,
     /// Filled in by `Found::add_history`.
     pub partial_fixes: Vec<PartialFix>,
+    pub review: Review,
 }
 
 impl Namesakes {
@@ -115,16 +117,7 @@ fn compare(
     if definitions.iter().all(|d| d.copy.path == *first) {
         return None;
     }
-    let mut versions: Vec<(u64, Vec<Location>)> = Vec::new();
-    for definition in &definitions {
-        match versions
-            .iter_mut()
-            .find(|(hash, _)| *hash == definition.hash)
-        {
-            Some((_, copies)) => copies.push(definition.copy.clone()),
-            None => versions.push((definition.hash, vec![definition.copy.clone()])),
-        }
-    }
+    let mut versions = by_structure(&definitions);
     if versions.len() == 1 && definitions.iter().all(|d| d.reported) {
         return None;
     }
@@ -144,7 +137,23 @@ fn compare(
         versions,
         differences,
         partial_fixes: Vec::new(),
+        review: Review::default(),
     })
+}
+
+/// The copies by structure, in the order each structure first appears.
+fn by_structure(definitions: &[Definition]) -> Vec<(u64, Vec<Location>)> {
+    let mut versions: Vec<(u64, Vec<Location>)> = Vec::new();
+    for definition in definitions {
+        match versions
+            .iter_mut()
+            .find(|(hash, _)| *hash == definition.hash)
+        {
+            Some((_, copies)) => copies.push(definition.copy.clone()),
+            None => versions.push((definition.hash, vec![definition.copy.clone()])),
+        }
+    }
+    versions
 }
 
 /// The names and values in `copy`, as counts, leaving out the function's own

@@ -4,29 +4,29 @@ expression: "run_on_fixture(\"plug\", &[\"dupes\"])"
 ---
 Duplicated code (2 groups, 19 duplicated lines)
 
-  11 duplicated lines (11 lines × 2 copies)
+  11 duplicated lines (11 lines × 2 copies)  dupes-7ee0
     lib/plug/conn.ex:862-872
     lib/plug/conn.ex:1047-1057
     differs in: update_req_header / update_resp_header, get_req_header / get_resp_header, put_req_header / put_resp_header
 
-  8 duplicated lines (8 lines × 2 copies)
+  8 duplicated lines (8 lines × 2 copies)  dupes-3ee9
     lib/plug/conn.ex:831-838
     lib/plug/conn.ex:1016-1023
     differs in: delete_req_header / delete_resp_header, req_headers: / resp_headers:
 
 Private functions with the same name in several files (3)
 
-  status
+  status  dupes-53a1
     1 lib/plug/debugger.ex:325-326
     2 lib/plug/error_handler.ex:119-121
     2 versions, structured differently
 
-  delete_path
+  delete_path  dupes-9777
     lib/plug/upload/terminator.ex:23-26
     lib/plug/upload.ex:266-269
     identical
 
-  expand_alias
+  expand_alias  dupes-bc65
     lib/plug/builder.ex:268-271
     lib/plug/router.ex:634-637
     identical

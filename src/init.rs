@@ -5,7 +5,8 @@ use std::path::Path;
 use crate::config;
 
 const GITIGNORE: &str = "\
-# Generated output. Config files in this directory are meant to be committed.
+# Generated output. The rest of this directory, like config.toml and
+# reviewed.toml, is meant to be committed.
 report.html
 *-files/
 metrics.db
