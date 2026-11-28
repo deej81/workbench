@@ -5,49 +5,49 @@ expression: "run_on_fixture(\"ripgrep\", &[\"report\", \"--text\"])"
 # ripgrep
 2309 commits, 2016-02-27 to 2026-11-24
 
-## Metrics
+## Metrics (last 90 days, 94 commits)
 
 ### All files
-files             9 → 196
-median lines      21 → 99
-mean lines        25.9 → 359.2
-max lines         72 → 8153
-longest function  33 → 202
-median complexity 0 → 40.5
-mean complexity   10.6 → 436.5
-max complexity    84 → 7545
-score             10.0 → 5.6
+files             203 → 196
+median lines      93 → 99
+mean lines        335.1 → 359.2
+max lines         8161 → 8153
+longest function  198 → 202
+median complexity 33 → 40.5
+mean complexity   401.7 → 436.5
+max complexity    7488 → 7545
+score             5.7 → 5.6
 
 ### Rust
-files             1 → 105
-median lines      72 → 222
-mean lines        72 → 557.4
-max lines         72 → 8153
-longest function  33 → 202
-median complexity 84 → 252
-mean complexity   84 → 772.5
-max complexity    84 → 7545
-score             10.0 → 5.0
+files             110 → 105
+median lines      174.5 → 222
+mean lines        512.6 → 557.4
+max lines         8161 → 8153
+longest function  198 → 202
+median complexity 234 → 252
+mean complexity   701.3 → 772.5
+max complexity    7488 → 7545
+score             5.2 → 5.0
 
 ### Markdown
-files             1 → 22
-median lines      63 → 37.5
-mean lines        63 → 244.2
-max lines         63 → 1971
+files             22 → 22
+median lines      35.5 → 37.5
+mean lines        234.1 → 244.2
+max lines         1870 → 1971
 median complexity 0 → 0
-mean complexity   0 → 48.4
-max complexity    0 → 685
-score             10.0 → 6.9
+mean complexity   48.3 → 48.4
+max complexity    685 → 685
+score             7.1 → 6.9
 
 ### Shell
-files             4 → 3
-median lines      54.5 → 107
-mean lines        51 → 283
-max lines         60 → 713
-median complexity 48.5 → 118
-mean complexity   49.8 → 284.7
-max complexity    88 → 736
-score             10.0 → 9.3
+files             3 → 3
+median lines      107 → 107
+mean lines        280.3 → 283
+max lines         705 → 713
+median complexity 118 → 118
+mean complexity   279.7 → 284.7
+max complexity    721 → 736
+score             9.3 → 9.3
 
 ## Findings
 

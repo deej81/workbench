@@ -5,59 +5,59 @@ expression: "run_on_fixture(\"zod\", &[\"report\", \"--text\"])"
 # zod
 2330 commits, 2020-03-07 to 2026-11-22
 
-## Metrics
+## Metrics (last 90 days, 219 commits)
 
 ### All files
-files             19 → 622
-median lines      31 → 80
-mean lines        50.2 → 205.4
-max lines         335 → 5309
-longest function  109 → 393
-median complexity 28 → 70
-mean complexity   63.2 → 267.8
-max complexity    423 → 13165
-score             9.5 → 6.4
+files             573 → 622
+median lines      79 → 80
+mean lines        201.2 → 205.4
+max lines         5138 → 5309
+longest function  374 → 393
+median complexity 71 → 70
+mean complexity   260.1 → 267.8
+max complexity    11443 → 13165
+score             6.6 → 6.4
 
 ### TypeScript
-files             18 → 517
-median lines      31 → 83
-mean lines        52.4 → 201.6
-max lines         335 → 5309
-longest function  109 → 393
-median complexity 28 → 82
-mean complexity   66.3 → 300.3
-max complexity    423 → 13165
-score             9.5 → 6.6
+files             482 → 517
+median lines      81 → 83
+mean lines        192.7 → 201.6
+max lines         5138 → 5309
+longest function  374 → 393
+median complexity 83 → 82
+mean complexity   285.7 → 300.3
+max complexity    11443 → 13165
+score             6.8 → 6.6
 
 ### Markdown
-files             1 → 46
-median lines      2 → 174.5
-mean lines        2 → 458.2
-max lines         2 → 3608
-median complexity 0 → 14.5
-mean complexity   0 → 135.1
-max complexity    0 → 1330
-score             10.0 → 5.1
+files             40 → 46
+median lines      210.5 → 174.5
+mean lines        505.1 → 458.2
+max lines         3377 → 3608
+median complexity 23.5 → 14.5
+mean complexity   163.6 → 135.1
+max complexity    1330 → 1330
+score             5.0 → 5.1
 
 ### JavaScript
-files             18 → 7
-median lines      41 → 30
-mean lines        58.9 → 62.3
-max lines         175 → 271
-longest function  151 → 25
-median complexity 57 → 27
-mean complexity   98.1 → 160.3
-max complexity    602 → 975
-score             9.1 → 10.0
+files             5 → 7
+median lines      27 → 30
+mean lines        67.8 → 62.3
+max lines         269 → 271
+longest function  25 → 25
+median complexity 27 → 27
+mean complexity   210.4 → 160.3
+max complexity    973 → 975
+score             10.0 → 10.0
 
 ### CSS
 files             2 → 2
-median lines      112.5 → 90.5
-mean lines        112.5 → 90.5
-max lines         224 → 115
-median complexity 72 → 63
-mean complexity   72 → 63
-max complexity    144 → 84
+median lines      84 → 90.5
+mean lines        84 → 90.5
+max lines         102 → 115
+median complexity 59.5 → 63
+mean complexity   59.5 → 63
+max complexity    77 → 84
 score             10.0 → 10.0
 
 ### Shell

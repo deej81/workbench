@@ -188,6 +188,59 @@ fn report_gives_uncommitted_copies_a_page() {
 }
 
 #[test]
+fn report_metrics_run_from_the_start_of_the_hotspot_window() {
+    let dir = repo("report-metrics-window");
+    let day = 24 * 60 * 60;
+    let commit_at = |time: i64| {
+        git(&dir, &["add", "-A"]);
+        let status = Command::new("git")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_COMMITTER_DATE", format!("@{time} +0000"))
+            .arg("-C")
+            .arg(&dir)
+            .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+            .args(["commit", "--quiet", "-m", "change"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    // A prototype in another language, gone before the window starts.
+    fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
+    fs::write(
+        dir.join("old.ts"),
+        "const a = 1;\nconst b = 2;\nconst c = 3;\n",
+    )
+    .unwrap();
+    commit_at(1_000 * day);
+    fs::remove_file(dir.join("old.ts")).unwrap();
+    fs::write(dir.join("a.rs"), "fn a() {}\nfn b() {}\n").unwrap();
+    commit_at(1_010 * day);
+    fs::write(
+        dir.join("a.rs"),
+        "fn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n",
+    )
+    .unwrap();
+    commit_at(1_200 * day);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .args(["report", "--text"])
+        .current_dir(&dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        out.contains("## Metrics (last 90 days, 1 commit)\n"),
+        "{out}"
+    );
+    assert!(out.contains("files             1 → 1\n"), "{out}");
+    assert!(out.contains("max lines         2 → 4\n"), "{out}");
+    assert!(!out.contains("TypeScript"), "{out}");
+}
+
+#[test]
 fn report_help_lists_the_options() {
     let dir = repo("report-help");
     let output = Command::new(env!("CARGO_BIN_EXE_workbench"))

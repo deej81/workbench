@@ -5,39 +5,39 @@ expression: "run_on_fixture(\"plug\", &[\"report\", \"--text\"])"
 # plug
 1500 commits, 2013-11-15 to 2026-11-18
 
-## Metrics
+## Metrics (last 90 days, 21 commits)
 
 ### All files
-files             6 → 102
-median lines      5 → 114.5
-mean lines        7.3 → 222.1
-max lines         24 → 2051
-longest function  3 → 97
-median complexity 1.5 → 177
-mean complexity   6 → 376.7
-max complexity    28 → 3062
-score             10.0 → 8.7
+files             102 → 102
+median lines      114.5 → 114.5
+mean lines        219.5 → 222.1
+max lines         2038 → 2051
+longest function  97 → 97
+median complexity 177 → 177
+mean complexity   371.7 → 376.7
+max complexity    3029 → 3062
+score             8.8 → 8.7
 
 ### Elixir
-files             5 → 77
-median lines      7 → 140
-mean lines        8.2 → 254.7
-max lines         24 → 2051
-longest function  3 → 97
-median complexity 3 → 258
-mean complexity   7.2 → 458.3
-max complexity    28 → 3062
-score             10.0 → 8.7
+files             77 → 77
+median lines      140 → 140
+mean lines        251.4 → 254.7
+max lines         2038 → 2051
+longest function  97 → 97
+median complexity 258 → 258
+mean complexity   451.9 → 458.3
+max complexity    3029 → 3062
+score             8.7 → 8.7
 
 ### Markdown
-files             1 → 4
-median lines      3 → 318
-mean lines        3 → 315
-max lines         3 → 600
-median complexity 0 → 116
-mean complexity   0 → 108.5
-max complexity    0 → 197
-score             10.0 → 9.8
+files             4 → 4
+median lines      318 → 318
+mean lines        313.5 → 315
+max lines         594 → 600
+median complexity 116 → 116
+mean complexity   108.2 → 108.5
+max complexity    196 → 197
+score             9.8 → 9.8
 
 ## Findings
 

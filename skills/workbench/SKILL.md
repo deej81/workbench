@@ -48,7 +48,7 @@ They don't fail the check.
 
 ## When asked what to refactor
 
-Run `workbench report --text`. Under Metrics it gives file length, complexity and health score trends for the whole repo and for each language. Under Findings it lists:
+Run `workbench report --text`. Under Metrics it gives how file length, complexity and health score moved over the last 90 days, for the whole repo and for each language, and how many commits that covers. In a slow-moving repo a handful of commits shows no trend; offer to widen `window_days` under `[hotspots]` in `.workbench/config.toml`, which sets the window for Hotspots too. Under Findings it lists:
 
 - **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × points lost from their health score, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that cost it points. Files that are hard to work with and keep changing are where refactoring pays off most.
 - **Getting worse:** the same kinds of files, whose score fell by 0.5 or more over those 90 days, with the readings that moved it.

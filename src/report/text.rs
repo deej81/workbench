@@ -52,11 +52,26 @@ pub fn report(report: &Report) -> String {
 }
 
 fn metrics(text: &mut String, report: &Report) {
-    text.push_str("\n## Metrics\n");
+    // The commit count shows when the window is too thin to show a trend, as in
+    // a slow-moving repo, which can widen it with `window_days`.
+    let in_window = report.commits.len() - report.first_in_window;
+    let plural = if in_window == 1 { "" } else { "s" };
+    let _ = writeln!(
+        text,
+        "\n## Metrics (last {} days, {in_window} commit{plural})",
+        report.hotspot_config.window_days
+    );
+    // Starting from the state the commit before the window left, as the first
+    // commit says more about a repo's early prototypes than where it's heading.
+    let start = report.first_in_window.saturating_sub(1);
     for section in &report.sections {
+        let points = &section.points[start..];
+        if points.iter().all(Option::is_none) {
+            continue;
+        }
         let _ = writeln!(text, "\n### {}", section.name);
-        let first = section.points.iter().flatten().next();
-        let now = section.points.last().and_then(Option::as_ref);
+        let first = points.iter().flatten().next();
+        let now = points.last().and_then(Option::as_ref);
         for metric in section.metrics() {
             let value = |s: Option<&Summary>| {
                 s.and_then(metric.value)
@@ -65,12 +80,12 @@ fn metrics(text: &mut String, report: &Report) {
             let label = metric.text_label;
             let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
         }
-        if let Some((first, now)) = ends(&section.scores) {
+        if let Some((first, now)) = ends(&section.scores[start..]) {
             let now = now.map_or("unscored".to_string(), format_score);
             let _ = writeln!(text, "{:<18}{} → {now}", "score", format_score(first));
         }
         for (measure, totals) in &section.totals {
-            if let Some((first, now)) = ends(totals) {
+            if let Some((first, now)) = ends(&totals[start..]) {
                 let now = now.map_or("unknown".to_string(), |n| n.to_string());
                 let _ = writeln!(text, "{measure:<18}{first} → {now}");
             }

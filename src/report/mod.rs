@@ -85,6 +85,8 @@ pub struct Report {
     pub name: String,
     /// Oldest first.
     pub commits: Vec<Commit>,
+    /// The first of `commits` in the hotspot window.
+    pub first_in_window: usize,
     /// Metrics: all files first, then each language with the most files first.
     pub sections: Vec<Section>,
     pub hotspot_config: config::Hotspots,
@@ -231,6 +233,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
         commits,
+        first_in_window,
         sections: points.into_sections(),
         hotspot_config,
         hotspots,
