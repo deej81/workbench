@@ -5,9 +5,9 @@ use super::{
     format_score, format_value, scores, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS,
     TOP_FINDINGS,
 };
-use crate::dupes::{self, Group, Namesakes};
-use crate::layout;
-use crate::stats::Summary;
+use crate::measures::stats::Summary;
+use crate::tools::dupes::{self, Group, Namesakes};
+use crate::tools::layout;
 
 // Enough to see the pattern and where to start; the HTML report lists them all.
 const MAX_FILES_PER_GROUP: usize = 5;

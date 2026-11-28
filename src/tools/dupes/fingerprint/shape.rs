@@ -2,7 +2,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use tree_sitter::Node;
 
-use crate::dupes::values::Values;
+use crate::tools::dupes::values::Values;
 
 pub(super) struct Shape {
     pub(super) hash: u64,

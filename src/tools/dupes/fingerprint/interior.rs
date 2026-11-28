@@ -6,8 +6,8 @@ use tree_sitter::Node;
 use super::runs::Clauses;
 use super::shape::{Hashers, Shape};
 use super::{Fingerprinter, MIN_TOKENS};
-use crate::dupes::values::{key_and_value, Values};
 use crate::language::Language;
+use crate::tools::dupes::values::{key_and_value, Values};
 
 /// An interior node being visited, and what its children add up to so far.
 struct Interior<'t> {

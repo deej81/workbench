@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use super::Section;
 use crate::config::{self, Measure};
-use crate::files::Measures;
-use crate::health::{Health, Values};
-use crate::history::{Commit, History};
+use crate::git::Commit;
 use crate::language;
-use crate::stats::{self, Summary};
+use crate::measures::built_in::Measures;
+use crate::measures::history::History;
+use crate::measures::stats::{self, Summary};
+use crate::measures::{Health, Values};
 
 /// Each section's metrics, a point per commit.
 pub(super) struct Points {
@@ -146,7 +147,7 @@ fn total(plugin: &str, healths: &[Option<&Rc<Health>>]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::health::{PluginError, Reading};
+    use crate::measures::{PluginError, Reading};
 
     fn health(score: Option<f64>, locator_uses: Option<usize>) -> Rc<Health> {
         Rc::new(Health {

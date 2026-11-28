@@ -4,13 +4,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::config::{self, Measure};
-use crate::dupes::{self, Group, Namesakes};
-use crate::files::Measures;
-use crate::health::{Health, PluginError, BEST_SCORE};
-use crate::history::{self, Commit, History, Version};
+use crate::git::{self, Commit};
 use crate::language;
-use crate::layout;
-use crate::stats::Summary;
+use crate::measures::built_in::Measures;
+use crate::measures::history::{History, Version};
+use crate::measures::stats::Summary;
+use crate::measures::{Health, PluginError, BEST_SCORE};
+use crate::tools::dupes::{self, Group, Namesakes};
+use crate::tools::layout;
 use points::Points;
 use scores::{Cause, Trend, MIN_SCORE_CHANGE};
 
@@ -201,7 +202,7 @@ impl FileReport<'_> {
 }
 
 pub fn gather(root: &Path) -> io::Result<Report> {
-    let commits = history::commits(root)?;
+    let commits = git::commits(root)?;
     let hotspot_config = config::hotspots(root)?;
     let measures = config::measures(root)?;
     let window_start = window_start(&commits, hotspot_config);

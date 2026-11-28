@@ -5,11 +5,11 @@ use std::io;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use crate::history;
+use crate::git;
 
 /// `base` as a commit id, or an error saying it isn't one.
 pub(super) fn commit(root: &Path, base: &str) -> io::Result<String> {
-    let id = history::git(
+    let id = git::git(
         root,
         &[
             "rev-parse",
@@ -25,7 +25,7 @@ pub(super) fn commit(root: &Path, base: &str) -> io::Result<String> {
 /// The path each file renamed since `base` had there, by its path now, so a
 /// moved file is compared with what it was rather than taken for new.
 pub(super) fn renamed(root: &Path, base: &str) -> io::Result<HashMap<PathBuf, PathBuf>> {
-    let diff = history::git(root, &["diff", "-M", "--name-status", "-z", base, "--"])?;
+    let diff = git::git(root, &["diff", "-M", "--name-status", "-z", base, "--"])?;
     let mut fields = diff.split_terminator('\0');
     let mut renamed = HashMap::new();
     while let Some(status) = fields.next() {
@@ -58,7 +58,7 @@ pub(super) fn changed_lines(
 /// The diff from `base` with no context lines, so each hunk is only what changed.
 fn diff(root: &Path, base: &str) -> io::Result<String> {
     // Explicit prefixes and no external tools, so user config can't change the format.
-    history::git(
+    git::git(
         root,
         &[
             "-c",
@@ -105,7 +105,7 @@ fn hunks(diff: &str) -> HashMap<PathBuf, Vec<RangeInclusive<usize>>> {
 
 /// Untracked files, each changed throughout.
 fn untracked(root: &Path) -> io::Result<Vec<(PathBuf, Vec<RangeInclusive<usize>>)>> {
-    let untracked = history::git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let untracked = git::git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     let whole_file = 1..=usize::MAX;
     Ok(untracked
         .split_terminator('\0')

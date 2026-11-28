@@ -5,12 +5,12 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use crate::config::{self, Measure};
-use crate::dupes::{self, Location};
 use crate::files;
-use crate::health::{by_name, Engine, Health, Values};
-use crate::history::{self, Blobs};
+use crate::git::{self, Blobs};
 use crate::language;
-use crate::layout;
+use crate::measures::{by_name, Engine, Health, Values};
+use crate::tools::dupes::{self, Location};
+use crate::tools::layout;
 
 mod diff;
 mod print;
@@ -224,7 +224,7 @@ fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
     let base = commit(root, base)?;
     let changed = changed_lines(root, &base)?;
     let ignored = files::ignored(root, files::Check::Measures)?;
-    let at_base: HashMap<PathBuf, String> = history::tree_files(root, &ignored, &base)?
+    let at_base: HashMap<PathBuf, String> = git::tree_files(root, &ignored, &base)?
         .into_iter()
         .collect();
     let renamed = renamed(root, &base)?;
@@ -234,7 +234,7 @@ fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
     paths.sort();
     let mut found = Vec::new();
     for path in paths {
-        if history::is_hidden(path) || ignored.matched(path, false).is_ignore() {
+        if git::is_hidden(path) || ignored.matched(path, false).is_ignore() {
             continue;
         }
         let was_at = renamed.get(path).unwrap_or(path);
@@ -390,7 +390,7 @@ fn compared(
 /// git so the working tree and index are left alone.
 fn base_files(root: &Path, base: &str) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
     let mut blobs = Blobs::open(root)?;
-    history::tree_files(root, &files::ignored(root, files::Check::Dupes)?, base)?
+    git::tree_files(root, &files::ignored(root, files::Check::Dupes)?, base)?
         .into_iter()
         .filter(|(path, _)| {
             language::for_path(path).is_some_and(|lang| lang.grammar(path).is_some())

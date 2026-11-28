@@ -4,9 +4,10 @@ use super::chart::chart;
 use super::dupes::dupes_table;
 use super::page::page;
 use super::{causes, escape, url_path, Links};
-use crate::files::Measures;
-use crate::health::Health;
-use crate::history::{Commit, Version};
+use crate::git::Commit;
+use crate::measures::built_in::Measures;
+use crate::measures::history::Version;
+use crate::measures::Health;
 use crate::report::{format_score, FileReport, Report};
 
 type Measure = fn(&Measures) -> usize;

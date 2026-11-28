@@ -3,9 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::SHOWN_COPIES;
-use crate::dupes::Group;
-use crate::files::{self, Measures};
-use crate::history::Version;
+use crate::measures::built_in::{self, Measures};
+use crate::measures::history::Version;
+use crate::tools::dupes::Group;
 
 /// Measures of files with duplicate copies that aren't in HEAD yet.
 pub(super) fn uncommitted(
@@ -23,7 +23,7 @@ pub(super) fn uncommitted(
                 .is_none_or(|v| v.measures.is_none())
         })
         .filter_map(|copy| {
-            let measures = files::measure(&copy.path, &fs::read(root.join(&copy.path)).ok()?)?;
+            let measures = built_in::measure(&copy.path, &fs::read(root.join(&copy.path)).ok()?)?;
             Some((copy.path.clone(), measures))
         })
         .collect()

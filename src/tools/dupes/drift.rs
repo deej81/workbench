@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use super::Location;
-use crate::history;
+use crate::git;
 
 // Enough to recognise the commit; `git show` gives the rest.
 const MAX_SUBJECT_CHARS: usize = 60;
@@ -162,7 +162,7 @@ fn all_exist(logs: &[&Vec<Commit>]) -> Option<i64> {
 /// rather than failing the report.
 fn log(root: &Path, (path, lines): &Key) -> Option<Vec<Commit>> {
     let range = format!("{},{}:{}", lines.start(), lines.end(), path.display());
-    let out = history::git(
+    let out = git::git(
         root,
         &[
             "log",
@@ -187,8 +187,8 @@ fn log(root: &Path, (path, lines): &Key) -> Option<Vec<Commit>> {
 
 /// Files whose working copy differs from HEAD, or that aren't committed.
 fn dirty(root: &Path) -> io::Result<HashSet<PathBuf>> {
-    let changed = history::git(root, &["diff", "--name-only", "HEAD"]).unwrap_or_default();
-    let untracked = history::git(root, &["ls-files", "--others", "--exclude-standard"])?;
+    let changed = git::git(root, &["diff", "--name-only", "HEAD"]).unwrap_or_default();
+    let untracked = git::git(root, &["ls-files", "--others", "--exclude-standard"])?;
     Ok(changed
         .lines()
         .chain(untracked.lines())

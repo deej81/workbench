@@ -1,8 +1,8 @@
 use std::fmt::Write as _;
 
 use super::{escape, shown_of, Links};
-use crate::dupes::{self, Group, Location, Namesakes, PartialFix};
 use crate::report::{Report, SHOWN_FINDINGS};
+use crate::tools::dupes::{self, Group, Location, Namesakes, PartialFix};
 
 pub(super) fn duplication_panel(report: &Report, links: &Links) -> String {
     if report.groups.is_empty() && report.namesakes.is_empty() {

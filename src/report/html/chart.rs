@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use crate::history::Commit;
+use crate::git::Commit;
 use crate::report::format_value;
 
 const WIDTH: f64 = 400.0;

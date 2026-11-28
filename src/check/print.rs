@@ -5,9 +5,9 @@ use std::process::ExitCode;
 
 use super::{Dupe, FileHealth, Finding, Found, Level};
 use crate::config;
-use crate::dupes;
-use crate::layout;
 use crate::report;
+use crate::tools::dupes;
+use crate::tools::layout;
 
 pub fn print(root: &Path, base: &str) -> ExitCode {
     let found = match super::introduced(root, base) {

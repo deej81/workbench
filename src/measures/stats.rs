@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::files::Measures;
+use super::built_in::Measures;
 use crate::language;
 
 pub struct Summary {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::dupes::sql::is_sql;
+use crate::tools::dupes::sql::is_sql;
 
 #[test]
 fn different_sql_queries_are_not_copies() {

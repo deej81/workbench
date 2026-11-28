@@ -13,7 +13,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::files::{self, Check};
-use crate::history::{self, Blobs};
+use crate::git::{self, Blobs};
 
 /// Fewer shared roles than this is a coincidence of naming, like `accounts` and
 /// `countdown` both having a context module and a test.
@@ -70,7 +70,7 @@ pub fn find(root: &Path) -> io::Result<Vec<Group>> {
 pub fn find_at(root: &Path, commit: &str) -> io::Result<Vec<Group>> {
     let mut blobs = Blobs::open(root)?;
     let mut paths = Vec::new();
-    for (path, blob) in history::tree_files(root, &files::ignored(root, Check::Layout)?, commit)? {
+    for (path, blob) in git::tree_files(root, &files::ignored(root, Check::Layout)?, commit)? {
         if is_text_start(&blobs.read(&blob)?) {
             paths.push(path);
         }

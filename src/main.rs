@@ -4,26 +4,20 @@ use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 use help::{help, PRIMER};
-use stats::Summary;
+use measures::stats::{self, Summary};
+use measures::{built_in, plugins};
+use tools::{dupes, layout};
 
 mod check;
 mod config;
-mod dupes;
-// Nothing generates embeddings yet.
-#[allow(dead_code)]
-mod embeddings;
 mod files;
-mod health;
+mod git;
 mod help;
-mod history;
 mod init;
 mod language;
-mod layout;
-// Nothing runs plugin measures yet, only trusts them.
-#[allow(dead_code)]
-mod plugins;
+mod measures;
 mod report;
-mod stats;
+mod tools;
 
 const LONGEST_FILES: usize = 5;
 
@@ -94,15 +88,15 @@ fn run(root: &Path, cwd: &Path, args: &[&str]) -> ExitCode {
 
 fn print_summary(root: &Path) -> ExitCode {
     println!("{PRIMER}");
-    let mut files = match files::file_measures(root) {
+    let mut files = match built_in::file_measures(root) {
         Ok(files) => files,
         Err(err) => {
             eprintln!("workbench: {err}");
             return ExitCode::FAILURE;
         }
     };
-    files::sort_longest_first(&mut files);
-    let measures: Vec<files::Measures> = files.iter().map(|(_, measures)| *measures).collect();
+    built_in::sort_longest_first(&mut files);
+    let measures: Vec<built_in::Measures> = files.iter().map(|(_, measures)| *measures).collect();
     let Some(summary) = Summary::new(&measures) else {
         println!("No files found.");
         return ExitCode::SUCCESS;
@@ -123,7 +117,7 @@ fn print_summary(root: &Path) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn print_by_language(files: &[(PathBuf, files::Measures)]) {
+fn print_by_language(files: &[(PathBuf, built_in::Measures)]) {
     let mut printed_header = false;
     for (lang, summary) in language::ALL.iter().zip(stats::by_language(files)) {
         let Some(summary) = summary else {
@@ -306,7 +300,7 @@ fn print_file(root: &Path, cwd: &Path, arg: &str) -> ExitCode {
     let path = path.as_path();
     // Checked before the history walk so a typo fails fast.
     let spec = format!("HEAD:{}", path.display());
-    if !history::git(root, &["cat-file", "-t", &spec]).is_ok_and(|t| t.trim() == "blob") {
+    if !git::git(root, &["cat-file", "-t", &spec]).is_ok_and(|t| t.trim() == "blob") {
         eprintln!("workbench: {} is not a file in HEAD", path.display());
         return ExitCode::FAILURE;
     }
@@ -332,8 +326,8 @@ fn print_file(root: &Path, cwd: &Path, arg: &str) -> ExitCode {
 /// the repo's config, so a new plugin can be tried on one file.
 fn print_measure(root: &Path, cwd: &Path, name: &str, arg: &str) -> ExitCode {
     match measure_one(root, cwd, name, arg) {
-        Ok(health::Values::File(value)) => println!("{value}"),
-        Ok(health::Values::Functions(functions)) => {
+        Ok(measures::Values::File(value)) => println!("{value}"),
+        Ok(measures::Values::Functions(functions)) => {
             for function in functions {
                 println!(
                     "{} {}-{} {}",
@@ -353,19 +347,19 @@ fn print_measure(root: &Path, cwd: &Path, name: &str, arg: &str) -> ExitCode {
 }
 
 /// The error is the whole message to print.
-fn measure_one(root: &Path, cwd: &Path, name: &str, arg: &str) -> Result<health::Values, String> {
+fn measure_one(root: &Path, cwd: &Path, name: &str, arg: &str) -> Result<measures::Values, String> {
     let command = measure_command(root, name)?;
     let path = in_repo(root, cwd, arg)
         .ok_or_else(|| format!("workbench: {arg} is outside the repository\n"))?;
     let bytes = fs::read(root.join(&path)).map_err(|err| format!("workbench: {arg}: {err}\n"))?;
     let values = match command {
-        config::Command::BuiltIn(built_in) => health::built_in(built_in, &path, &bytes),
+        config::Command::BuiltIn(built_in) => built_in::built_in(built_in, &path, &bytes),
         config::Command::Script(command) => {
             let value = plugins::Runner::new(root)
                 .and_then(|runner| runner.run(name, &command, &path, &bytes))
                 .map_err(|err| format!("workbench: {err}\n"))?
                 .ok_or_else(|| plugins::untrusted_notice(&[(name, &command)]))?;
-            Some(health::Values::File(value))
+            Some(measures::Values::File(value))
         }
     };
     values.ok_or_else(|| {

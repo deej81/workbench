@@ -2,9 +2,9 @@ use std::fmt::Write as _;
 
 use super::{causes, escape, shown_of, Links};
 use crate::config;
-use crate::layout;
 use crate::report::scores::MIN_SCORE_CHANGE;
 use crate::report::{format_score, Hotspot, Report, SHOWN_FINDINGS};
+use crate::tools::layout;
 
 pub(super) fn hotspots_panel(
     hotspots: &[&Hotspot],

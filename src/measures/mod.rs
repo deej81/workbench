@@ -7,8 +7,15 @@ use std::rc::Rc;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use crate::config::{self, Command, Measure};
-use crate::files::{self, Function};
-use crate::plugins::{self, Runner};
+use built_in::{built_in_values, Function, Measures};
+use plugins::Runner;
+
+pub mod built_in;
+pub mod history;
+// Nothing runs plugin measures yet, only trusts them.
+#[allow(dead_code)]
+pub mod plugins;
+pub mod stats;
 
 /// The most a file's score loses for each value at `fail`, from 10.
 const COST_AT_FAIL: f64 = 2.0;
@@ -115,9 +122,9 @@ impl Engine {
 
     /// A file version's measures and health, both from one parse, or `None`
     /// where it's binary.
-    pub fn measure_file(&self, path: &Path, bytes: &[u8]) -> Option<(files::Measures, Health)> {
-        let functions = files::functions(path, bytes);
-        let measures = files::measure_with(bytes, functions.as_deref())?;
+    pub fn measure_file(&self, path: &Path, bytes: &[u8]) -> Option<(Measures, Health)> {
+        let functions = built_in::functions(path, bytes);
+        let measures = built_in::measure_with(bytes, functions.as_deref())?;
         let health = self.evaluate(path, bytes, &measures, functions.as_deref());
         Some((measures, health))
     }
@@ -126,7 +133,7 @@ impl Engine {
         &self,
         path: &Path,
         bytes: &[u8],
-        measures: &files::Measures,
+        measures: &Measures,
         functions: Option<&[Function]>,
     ) -> Health {
         let mut readings = Vec::new();
@@ -204,46 +211,6 @@ fn patterns(root: &Path, name: &str, patterns: &[String]) -> io::Result<Option<G
         })?;
     }
     builder.build().map(Some).map_err(config::in_file)
-}
-
-/// `None` where the measure doesn't apply, like function length in a
-/// language without a parser.
-fn built_in_values(
-    built_in: &str,
-    measures: &files::Measures,
-    functions: Option<&[Function]>,
-) -> Option<Values> {
-    let per_function = |value: fn(&Function) -> Option<usize>| {
-        Values::Functions(
-            functions
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|function| {
-                    Some(FunctionValue {
-                        name: function.name.clone(),
-                        lines: function.lines.clone(),
-                        value: value(function)?,
-                    })
-                })
-                .collect(),
-        )
-    };
-    match built_in {
-        "file-lines" => Some(Values::File(measures.lines)),
-        _ if functions.is_none() => None,
-        // Data, like a table of translations, is long without being hard to read.
-        "function-lines" => Some(per_function(|f| (!f.mostly_values).then_some(f.own_lines))),
-        "nesting-depth" => Some(per_function(|f| Some(f.nesting))),
-        _ => unreachable!("config only accepts built-in measures workbench has"),
-    }
-}
-
-/// A built-in measure of one file, as `workbench measure` prints it. `None`
-/// where it doesn't apply, like to a binary file.
-pub fn built_in(name: &str, path: &Path, bytes: &[u8]) -> Option<Values> {
-    let functions = files::functions(path, bytes);
-    let measures = files::measure_with(bytes, functions.as_deref())?;
-    built_in_values(name, &measures, functions.as_deref())
 }
 
 /// A value's cost to its file's score: none up to `warn`, then `COST_AT_FAIL`

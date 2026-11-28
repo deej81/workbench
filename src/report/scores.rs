@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::config::{Command, Measure};
-use crate::health::{self, Health, Values};
-use crate::history::Version;
 use crate::language;
+use crate::measures::history::Version;
+use crate::measures::{self, Health, Values};
 
 /// Readings shown beside each score, to keep reports short.
 pub const SHOWN_CAUSES: usize = 3;
@@ -121,7 +121,7 @@ fn sort(causes: &mut [Cause]) {
     });
 }
 
-/// A function by `health::by_name`, so the report pairs functions across
+/// A function by `measures::by_name`, so the report pairs functions across
 /// versions as check does. `None` for a value of the whole file.
 type Key = (Rc<str>, Option<(Option<String>, usize)>);
 
@@ -141,7 +141,7 @@ fn costs(health: &Health, measures: &BTreeMap<String, Measure>) -> BTreeMap<Key,
         };
         let costing = |value: usize, function: Option<String>| Costing {
             value,
-            cost: health::cost(measure, value),
+            cost: measures::cost(measure, value),
             function,
         };
         match &reading.values {
@@ -149,7 +149,7 @@ fn costs(health: &Health, measures: &BTreeMap<String, Measure>) -> BTreeMap<Key,
                 costs.insert((reading.measure.clone(), None), costing(*value, None));
             }
             Values::Functions(functions) => {
-                for ((name, nth), function) in health::by_name(functions) {
+                for ((name, nth), function) in measures::by_name(functions) {
                     let shown = name.map_or_else(
                         || format!("(line {})", function.lines.start()),
                         str::to_string,
@@ -250,8 +250,8 @@ pub fn describe(causes: &[Cause], changes: bool) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::Measures;
-    use crate::health::{FunctionValue, Reading};
+    use measures::built_in::Measures;
+    use measures::{FunctionValue, Reading};
 
     fn measures() -> BTreeMap<String, Measure> {
         let measure = |command: &'static str, warn, fail| Measure {
