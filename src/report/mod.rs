@@ -1,20 +1,22 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::config::{self, Measure};
 use crate::dupes::{self, Group, Namesakes};
-use crate::files::{self, Measures};
-use crate::health::{Health, PluginError, Values, BEST_SCORE};
+use crate::files::Measures;
+use crate::health::{Health, PluginError, BEST_SCORE};
 use crate::history::{self, Commit, History, Version};
 use crate::language;
 use crate::layout;
-use crate::stats::{self, Summary};
+use crate::stats::Summary;
+use points::Points;
 use scores::{Cause, Trend, MIN_SCORE_CHANGE};
 
+mod copies;
 pub mod html;
+mod points;
 pub mod scores;
 pub mod text;
 
@@ -200,22 +202,11 @@ impl FileReport<'_> {
 
 pub fn gather(root: &Path) -> io::Result<Report> {
     let commits = history::commits(root)?;
-    let head_time = commits.last().map_or(0, |c| c.time);
     let hotspot_config = config::hotspots(root)?;
     let measures = config::measures(root)?;
-    // Measured back from the HEAD commit rather than now, so the fixture reports
-    // don't change as time passes.
-    let window_start = head_time - hotspot_config.window_days as i64 * 24 * 60 * 60;
+    let window_start = window_start(&commits, hotspot_config);
     let mut history = History::open(root, window_start)?;
-    let mut points = Points::new(&measures, commits.len());
-    let mut head = Vec::new();
-    for commit in &commits {
-        let files = history.file_measures(commit)?;
-        let healths: Vec<Option<&Rc<Health>>> =
-            files.iter().map(|(path, _)| history.health(path)).collect();
-        points.add(&files, &healths);
-        head = files;
-    }
+    let (points, head) = Points::measure(&mut history, &commits, &measures)?;
     let changes = history.changes().clone();
     let versions = history.into_versions();
     let hotspots = hotspots(head, &changes, &versions, hotspot_config, &measures);
@@ -227,14 +218,11 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     found.add_history(root)?;
     let dupes::Found { groups, namesakes } = found;
     let layout = layout::find(root)?;
-    let uncommitted = uncommitted(root, &groups, &versions);
-    let snippets = snippets(root, &groups);
+    let uncommitted = copies::uncommitted(root, &groups, &versions);
+    let snippets = copies::snippets(root, &groups);
 
     Ok(Report {
-        name: root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        name: repo_name(root),
         commits,
         first_in_window,
         sections: points.into_sections(),
@@ -253,81 +241,17 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     })
 }
 
-/// Each section's metrics, a point per commit.
-struct Points {
-    overall: Vec<Option<Summary>>,
-    overall_scores: Vec<Option<f64>>,
-    totals: Vec<(Rc<str>, Vec<Option<usize>>)>,
-    by_language: Vec<Vec<Option<Summary>>>,
-    scores_by_language: Vec<Vec<Option<f64>>>,
+fn repo_name(root: &Path) -> String {
+    root.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
-impl Points {
-    fn new(measures: &BTreeMap<String, Measure>, commits: usize) -> Self {
-        let plugins = measures
-            .iter()
-            .filter(|(_, m)| matches!(m.command, config::Command::Script(_)))
-            .map(|(name, _)| (name.as_str().into(), Vec::with_capacity(commits)))
-            .collect();
-        Points {
-            overall: Vec::with_capacity(commits),
-            overall_scores: Vec::with_capacity(commits),
-            totals: plugins,
-            by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
-            scores_by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
-        }
-    }
-
-    /// The files at one commit, with each one's health.
-    fn add(&mut self, files: &[(PathBuf, Measures)], healths: &[Option<&Rc<Health>>]) {
-        let measures: Vec<Measures> = files.iter().map(|(_, measures)| *measures).collect();
-        self.overall.push(Summary::new(&measures));
-        for (plugin, points) in &mut self.totals {
-            points.push(total(plugin, healths));
-        }
-        for (points, summary) in self.by_language.iter_mut().zip(stats::by_language(files)) {
-            points.push(summary);
-        }
-        let mut overall_score = WeightedScore::default();
-        let mut language_scores = vec![WeightedScore::default(); language::ALL.len()];
-        for ((path, measures), health) in files.iter().zip(healths) {
-            overall_score.add(measures, *health);
-            let lang = language::for_path(path)
-                .and_then(|lang| language::ALL.iter().position(|l| l.name() == lang.name()));
-            if let Some(i) = lang {
-                language_scores[i].add(measures, *health);
-            }
-        }
-        self.overall_scores.push(overall_score.mean());
-        for (points, score) in self.scores_by_language.iter_mut().zip(language_scores) {
-            points.push(score.mean());
-        }
-    }
-
-    /// All files first, then each language with the most files first.
-    fn into_sections(self) -> Vec<Section> {
-        let mut languages: Vec<Section> = language::ALL
-            .iter()
-            .zip(self.by_language)
-            .zip(self.scores_by_language)
-            .filter(|((_, points), _)| points.iter().any(Option::is_some))
-            .map(|((lang, points), scores)| Section {
-                name: lang.name(),
-                points,
-                scores,
-                totals: Vec::new(),
-            })
-            .collect();
-        languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
-        let mut sections = vec![Section {
-            name: "All files",
-            points: self.overall,
-            scores: self.overall_scores,
-            totals: self.totals,
-        }];
-        sections.extend(languages);
-        sections
-    }
+/// When the hotspot window opens. Measured back from the HEAD commit rather
+/// than now, so the fixture reports don't change as time passes.
+fn window_start(commits: &[Commit], config: config::Hotspots) -> i64 {
+    let head_time = commits.last().map_or(0, |c| c.time);
+    head_time - config.window_days as i64 * 24 * 60 * 60
 }
 
 fn hotspots(
@@ -376,55 +300,6 @@ fn trends(
     getting_worse.sort_by(|a, b| a.change().total_cmp(&b.change()));
     getting_better.sort_by(|a, b| b.change().total_cmp(&a.change()));
     (getting_worse, getting_better)
-}
-
-/// Measures of files with duplicate copies that aren't in HEAD yet.
-fn uncommitted(
-    root: &Path,
-    groups: &[Group],
-    versions: &HashMap<PathBuf, Vec<Version>>,
-) -> HashMap<PathBuf, Measures> {
-    groups
-        .iter()
-        .flat_map(|g| &g.copies)
-        .filter(|copy| {
-            versions
-                .get(&copy.path)
-                .and_then(|v| v.last())
-                .is_none_or(|v| v.measures.is_none())
-        })
-        .filter_map(|copy| {
-            let measures = files::measure(&copy.path, &fs::read(root.join(&copy.path)).ok()?)?;
-            Some((copy.path.clone(), measures))
-        })
-        .collect()
-}
-
-/// The code of the first few copies in each group, by fingerprint.
-fn snippets(root: &Path, groups: &[Group]) -> HashMap<u64, Vec<String>> {
-    let mut sources: HashMap<&Path, String> = HashMap::new();
-    groups
-        .iter()
-        .map(|group| {
-            let code = group
-                .copies
-                .iter()
-                .take(SHOWN_COPIES)
-                .map(|copy| {
-                    let source = sources.entry(&copy.path).or_insert_with(|| {
-                        fs::read_to_string(root.join(&copy.path)).unwrap_or_default()
-                    });
-                    let lines: Vec<&str> = source
-                        .lines()
-                        .skip(copy.lines.start() - 1)
-                        .take(copy.lines.end() - copy.lines.start() + 1)
-                        .collect();
-                    dedent(&lines)
-                })
-                .collect();
-            (group.fingerprint, code)
-        })
-        .collect()
 }
 
 impl Section {
@@ -552,21 +427,6 @@ impl Report {
     }
 }
 
-// Copies nested in a function would otherwise start far to the right.
-fn dedent(lines: &[&str]) -> String {
-    let indent = lines
-        .iter()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| line.len() - line.trim_start().len())
-        .min()
-        .unwrap_or(0);
-    lines
-        .iter()
-        .map(|line| line.get(indent..).unwrap_or("").trim_end())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 pub fn format_value(value: f64) -> String {
     if value.fract() == 0.0 {
         format!("{value}")
@@ -575,106 +435,8 @@ pub fn format_value(value: f64) -> String {
     }
 }
 
-/// A mean score weighted by lines, so one big low-scoring file isn't hidden
-/// by many small clean ones. Unscored files are left out.
-#[derive(Default, Clone, Copy)]
-struct WeightedScore {
-    sum: f64,
-    lines: usize,
-}
-
-impl WeightedScore {
-    fn add(&mut self, measures: &Measures, health: Option<&Rc<Health>>) {
-        if let Some(score) = health.and_then(|h| h.score) {
-            self.sum += score * measures.lines as f64;
-            self.lines += measures.lines;
-        }
-    }
-
-    fn mean(self) -> Option<f64> {
-        (self.lines > 0).then(|| self.sum / self.lines as f64)
-    }
-}
-
-/// `None` where the measure failed on any file, as the sum would undercount.
-fn total(plugin: &str, healths: &[Option<&Rc<Health>>]) -> Option<usize> {
-    let mut total = 0;
-    for health in healths.iter().flatten() {
-        if health.errors.iter().any(|e| &*e.measure == plugin) {
-            return None;
-        }
-        for reading in &health.readings {
-            if let (true, Values::File(value)) = (&*reading.measure == plugin, &reading.values) {
-                total += value;
-            }
-        }
-    }
-    Some(total)
-}
-
 /// Always to one decimal, so scores line up and 6.0 doesn't read as rounder
 /// than 5.9.
 pub fn format_score(score: f64) -> String {
     format!("{score:.1}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::health::Reading;
-
-    fn health(score: Option<f64>, locator_uses: Option<usize>) -> Rc<Health> {
-        Rc::new(Health {
-            score,
-            readings: locator_uses
-                .map(|uses| Reading {
-                    measure: "locator".into(),
-                    values: Values::File(uses),
-                })
-                .into_iter()
-                .collect(),
-            errors: if locator_uses.is_none() {
-                vec![PluginError {
-                    measure: "locator".into(),
-                    message: String::new(),
-                }]
-            } else {
-                Vec::new()
-            },
-        })
-    }
-
-    fn lines(lines: usize) -> Measures {
-        Measures {
-            lines,
-            complexity: 0,
-            longest_function: None,
-            nesting: None,
-        }
-    }
-
-    #[test]
-    fn the_repo_score_weights_files_by_lines_and_leaves_out_unscored_ones() {
-        let mut score = WeightedScore::default();
-        score.add(&lines(900), Some(&health(Some(2.0), Some(0))));
-        score.add(&lines(100), Some(&health(Some(10.0), Some(0))));
-        score.add(&lines(1000), Some(&health(None, None)));
-        score.add(&lines(1000), None);
-
-        assert_eq!(score.mean(), Some(2.8));
-        assert_eq!(WeightedScore::default().mean(), None);
-    }
-
-    #[test]
-    fn a_plugin_total_is_unknown_where_it_failed_on_any_file() {
-        let (a, b, failed) = (
-            health(Some(9.0), Some(3)),
-            health(Some(9.0), Some(4)),
-            health(None, None),
-        );
-
-        assert_eq!(total("locator", &[Some(&a), None, Some(&b)]), Some(7));
-        assert_eq!(total("locator", &[Some(&a), Some(&failed)]), None);
-        assert_eq!(total("other", &[Some(&a)]), Some(0));
-    }
 }
