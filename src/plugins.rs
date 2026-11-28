@@ -423,6 +423,7 @@ mod tests {
                     about: String::new(),
                     command: config::Command::Script(command.to_string()),
                     paths: Vec::new(),
+                    ignore: Vec::new(),
                     warn: 0,
                     fail: 0,
                 };
@@ -684,6 +685,7 @@ mod tests {
                 about: String::new(),
                 command: config::Command::BuiltIn("file-lines"),
                 paths: Vec::new(),
+                ignore: Vec::new(),
                 warn: 0,
                 fail: 0,
             },

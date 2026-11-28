@@ -1,28 +1,33 @@
 # Workbench settings for this repo, committed so everyone shares them.
 #
+# Workbench has two kinds of check. Measures give each file a number, like its
+# longest function, with limits it mustn't go over. Tools find places worth a
+# look, like duplicated code. `workbench check` runs both on what your changes
+# introduced, and `workbench validate` on everything. Only a measure over its
+# `fail` limit fails them; the rest are warnings.
+#
 # Paths are gitignore-style patterns. A section left out of this file keeps
-# its defaults, which are the ones shown here when workbench created it.
+# its defaults, which are the ones shown here when workbench created it, as
+# does a setting left out of a section.
 
-# Paths every command skips, for code nobody wrote by hand here, like generated
-# or vendored code. Lockfiles and minified files are always skipped.
+# Paths every measure and tool skips, for code nobody wrote by hand here, like
+# generated or vendored code. Lockfiles and minified files are always skipped.
 [ignore]
 paths = []
 
-# Paths the [[measure]]s below skip. Files here get no health score, so they
-# can't fail `workbench check` or `workbench validate`, and they're left out of
-# the report's metrics and hotspots, and of `workbench layout`. Duplicate
-# detection still covers them, unless [dupes] skips them too.
+# Paths every measure skips. Files here get no health score, so they can't fail
+# `workbench check` or `workbench validate`, and they're left out of the
+# report's metrics and hotspots. Tools still cover them.
 [measures]
 ignore = []
 
-# Measures of each file, which `workbench check`, `workbench validate` and the
-# report's health scores use. `warn` and `fail` are the most each allows, and 0
-# allows none at all. A value over `warn` lowers the file's health score and is
-# a warning; over `fail`, it's a failure. `check` fails on failures your changes
-# caused, and `validate` on any. A command given a file's path that prints a
-# number can measure anything, so a repo can add its own, with `paths` to limit
-# which files it measures. Remove one to turn it off. Tests aren't exempt, as
-# they're read and changed like any other code.
+# Measures of each file. `warn` and `fail` are the most each allows, and 0
+# allows none at all. A value over `warn` lowers the file's health score from 10
+# and is a warning; over `fail`, it's a failure. A command given a file's path
+# that prints a number can measure anything, so a repo can add its own. `paths`
+# limits which files a measure covers, and `ignore` skips some of those. Remove
+# one to turn it off. Tests aren't exempt, as they're read and changed like any
+# other code.
 [[measure]]
 name = "function_lines"
 about = "Long functions do several things at once, so they're hard to name, test and change safely."
@@ -51,11 +56,20 @@ fail = 1000
 window_days = 90
 min_changes = 3
 
-# Paths duplicate detection skips, in `workbench dupes`, `workbench check` and
-# the report. Tests and benchmarks are often written out in full on purpose, so
-# each can be read and run on its own, and copies in them aren't worth
-# reporting. Remove a pattern to have that code checked too.
-[dupes]
+# Paths every tool skips. Measures still cover them.
+[tools]
+ignore = []
+
+# Each tool can skip paths of its own, and `check` sets whether `workbench
+# check` and `workbench validate` run it. The report and the tool's own command
+# always do.
+#
+# Duplicated code, which `workbench dupes` lists. Tests and benchmarks are often
+# written out in full on purpose, so each can be read and run on its own, and
+# copies in them aren't worth reporting. Remove a pattern to have that code
+# checked too.
+[tools.dupes]
+check = true
 ignore = [
   # Tests
   "**/tests/**",
@@ -73,3 +87,10 @@ ignore = [
   # one by repeating it can't drift
   "**/priv/repo/migrations/**",
 ]
+
+# Features built alike, like several games, that keep the same kind of file in
+# different places, which `workbench layout` lists. Off in check, as a feature
+# missing a file the others have is often deliberate.
+[tools.layout]
+check = false
+ignore = []

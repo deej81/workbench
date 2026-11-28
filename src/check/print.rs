@@ -3,66 +3,41 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use super::{Dupe, FileHealth, Finding, Level};
+use super::{Dupe, FileHealth, Finding, Found, Level};
 use crate::config;
 use crate::dupes;
+use crate::layout;
 use crate::report;
 
 pub fn print(root: &Path, base: &str) -> ExitCode {
-    let checked = super::introduced_dupes(root, base)
-        .and_then(|dupes| Ok((dupes, super::health(root, base)?)));
-    let (dupes, health) = match checked {
-        Ok(checked) => checked,
+    let found = match super::introduced(root, base) {
+        Ok(found) => found,
         Err(err) => {
             eprintln!("workbench: {err}");
             return ExitCode::from(2);
         }
     };
-    let failed = |finding: &&Finding| finding.level == Level::Fail;
-    let problems = dupes.len()
-        + health
-            .iter()
-            .flat_map(|file| file.findings.iter().filter(failed))
-            .count();
+    let problems = found.failures();
     if problems == 0 {
         println!("No problems introduced since {base}.");
     } else {
         let plural = if problems == 1 { "" } else { "s" };
         println!("{problems} problem{plural} introduced since {base}");
     }
-    dupes.iter().for_each(print_dupe);
-    for file in health
-        .iter()
-        .filter(|file| file.findings.iter().any(|f| failed(&f)))
-    {
-        print_failing(file);
-    }
-    print_warnings(&health);
-    if problems == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    print_found(&found)
 }
 
-/// What `workbench validate` prints: every value at `lowest` or above now,
-/// whether or not anything changed it. Like check, only failures fail it.
-pub fn print_over_limits(root: &Path, lowest: Level) -> ExitCode {
-    let files = match super::over_limits(root, lowest) {
-        Ok(files) => files,
+/// What `workbench validate` prints: everything at `lowest` or above now,
+/// whether or not anything changed it.
+pub fn print_validate(root: &Path, lowest: Level) -> ExitCode {
+    let found = match super::current(root, lowest) {
+        Ok(found) => found,
         Err(err) => {
             eprintln!("workbench: {err}");
             return ExitCode::from(2);
         }
     };
-    let count = |level| {
-        files
-            .iter()
-            .flat_map(|file| &file.findings)
-            .filter(|f| f.level == level)
-            .count()
-    };
-    let (failures, warnings) = (count(Level::Fail), count(Level::Warn));
+    let (failures, warnings) = (found.failures(), found.warnings());
     let plural = |n| if n == 1 { "" } else { "s" };
     match (lowest, failures, warnings) {
         (Level::Fail, 0, _) => println!("No failures."),
@@ -74,12 +49,24 @@ pub fn print_over_limits(root: &Path, lowest: Level) -> ExitCode {
             plural(warnings)
         ),
     }
-    files
+    print_found(&found)
+}
+
+/// Failures, then warnings: the measures', then each tool's. Only failures
+/// fail.
+fn print_found(found: &Found) -> ExitCode {
+    let failed = |finding: &Finding| finding.level == Level::Fail;
+    for file in found
+        .health
         .iter()
-        .filter(|file| file.findings.iter().any(|f| f.level == Level::Fail))
-        .for_each(print_failing);
-    print_warnings(&files);
-    if failures == 0 {
+        .filter(|file| file.findings.iter().any(failed))
+    {
+        print_failing(file);
+    }
+    print_warnings(&found.health);
+    found.dupes.iter().for_each(print_dupe);
+    print_layout(&found.layout);
+    if found.failures() == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -96,24 +83,45 @@ fn print_warnings(health: &[FileHealth]) {
         }
     }
 }
+
+/// Copies are labelled new and existing only where some changed.
 fn print_dupe(dupe: &Dupe) {
     println!();
-    println!("Duplicated code");
-    for (label, copies) in [("new", &dupe.new), ("existing", &dupe.existing)] {
+    println!("Warning: duplicated code");
+    let labelled = [("new", &dupe.new), ("existing", &dupe.existing)];
+    for (label, copies) in labelled {
         for copy in copies {
-            println!(
-                "  {label:<9} {}:{}-{}",
+            let at = format!(
+                "{}:{}-{}",
                 copy.path.display(),
                 copy.lines.start(),
                 copy.lines.end()
             );
+            if dupe.new.is_empty() {
+                println!("  {at}");
+            } else {
+                println!("  {label:<9} {at}");
+            }
         }
     }
     println!("  {}", dupes::describe_differences(&dupe.differences));
-    if dupe.existing.is_empty() {
+    if dupe.new.is_empty() || dupe.existing.is_empty() {
         println!("  Extract one shared version instead of repeating the code.");
     } else {
         println!("  Reuse the existing code, or extract it so both can share it.");
+    }
+}
+
+fn print_layout(groups: &[layout::Group]) {
+    let mut text = String::new();
+    report::text::layout(&mut text, groups);
+    if text.is_empty() {
+        return;
+    }
+    println!();
+    println!("Warning: features laid out unlike their siblings");
+    for line in text.lines() {
+        println!("  {line}");
     }
 }
 

@@ -33,22 +33,28 @@ pub const DEFAULT_FILE: &str = include_str!("default_config.toml");
 /// The measures `workbench measure` runs itself, by the name it takes.
 pub const BUILT_IN_MEASURES: [&str; 3] = ["function-lines", "nesting-depth", "file-lines"];
 
-/// Gitignore-style patterns for the paths a check skips: those every check
-/// skips, then those listed in its own `section`.
-pub fn ignored(root: &Path, section: &str) -> io::Result<Vec<String>> {
-    let (repo, defaults) = files(root)?;
+/// Gitignore-style patterns for the paths a command skips: those `[ignore]`
+/// lists, then the `ignore` list of each of `sections`, like `tools.dupes`.
+pub fn ignored(root: &Path, sections: &[&str]) -> io::Result<Vec<String>> {
     let listed = |name: &str, key: &str| -> io::Result<Vec<String>> {
-        let Some(section) = repo.get(name).or_else(|| defaults.get(name)) else {
-            return Ok(Vec::new());
-        };
-        let Some(list) = as_section(name, section)?.get(key) else {
-            return Ok(Vec::new());
-        };
-        patterns(list, || {
+        patterns(&merged(root, name)?[key], || {
             in_file(format!("[{name}] {key} must be a list of patterns"))
         })
     };
-    Ok([listed("ignore", "paths")?, listed(section, "ignore")?].concat())
+    let mut ignored = listed("ignore", "paths")?;
+    for section in sections {
+        ignored.extend(listed(section, "ignore")?);
+    }
+    Ok(ignored)
+}
+
+/// Whether `workbench check` and `workbench validate` run the tool whose
+/// section is `[tools.<name>]`.
+pub fn in_check(root: &Path, name: &str) -> io::Result<bool> {
+    let section = format!("tools.{name}");
+    merged(root, &section)?["check"]
+        .as_bool()
+        .ok_or_else(|| in_file(format!("[{section}] check must be true or false")))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,6 +71,8 @@ pub struct Measure {
     pub command: Command,
     /// Gitignore-style patterns for the files it measures, empty for every file.
     pub paths: Vec<String>,
+    /// Gitignore-style patterns for files it skips, even where `paths` matches.
+    pub ignore: Vec<String>,
     pub warn: usize,
     pub fail: usize,
 }
@@ -98,7 +106,9 @@ pub fn measures(root: &Path) -> io::Result<BTreeMap<String, Measure>> {
 
 fn measure(name: &str, entry: &Table) -> io::Result<Measure> {
     let err = |detail: String| in_file(format!("[[measure]] {name} {detail}"));
-    let settings = ["name", "about", "command", "paths", "warn", "fail"];
+    let settings = [
+        "name", "about", "command", "paths", "ignore", "warn", "fail",
+    ];
     if let Some(key) = entry.keys().find(|key| !settings.contains(&key.as_str())) {
         return Err(err(format!("has no setting {key}")));
     }
@@ -125,14 +135,15 @@ fn measure(name: &str, entry: &Table) -> io::Result<Measure> {
         ),
         None => Command::Script(command.to_string()),
     };
-    let paths = match entry.get("paths") {
-        Some(list) => patterns(list, || err("paths must be a list of patterns".to_string()))?,
-        None => Vec::new(),
+    let list = |key: &str| match entry.get(key) {
+        Some(list) => patterns(list, || err(format!("{key} must be a list of patterns"))),
+        None => Ok(Vec::new()),
     };
     let measure = Measure {
         about: text("about")?.to_string(),
         command,
-        paths,
+        paths: list("paths")?,
+        ignore: list("ignore")?,
         warn: level("warn")?,
         fail: level("fail")?,
     };
@@ -169,9 +180,13 @@ pub fn in_file(err: impl std::fmt::Display) -> io::Error {
 fn files(root: &Path) -> io::Result<(Table, Table)> {
     let repo = fs::read_to_string(root.join(".workbench/config.toml")).unwrap_or_default();
     let repo: Table = repo.parse().map_err(in_file)?;
-    // Left unread, its paths would quietly start being measured.
-    if repo.contains_key("metrics") {
-        return Err(in_file("[metrics] is now called [measures], so rename it"));
+    // Left unread, the paths they skip would quietly start being checked.
+    for (old, new) in [("metrics", "measures"), ("dupes", "tools.dupes")] {
+        if repo.contains_key(old) {
+            return Err(in_file(format!(
+                "[{old}] is now called [{new}], so rename it"
+            )));
+        }
     }
     let defaults: Table = DEFAULT_FILE
         .parse()
@@ -187,16 +202,25 @@ fn as_section<'a>(name: &str, value: &'a Value) -> io::Result<&'a Table> {
 
 /// A section's defaults, with each setting the repo's file has in place of its
 /// default. Settings without a default are rejected, as they're likely typos.
+/// `name` can be nested, like `tools.dupes`.
 fn merged(root: &Path, name: &str) -> io::Result<Table> {
     let (repo, defaults) = files(root)?;
-    let mut merged = defaults[name]
-        .as_table()
+    let mut merged = name
+        .split('.')
+        .try_fold(&defaults, |table, part| table.get(part)?.as_table())
         .expect("the default config has the section")
         .clone();
-    let Some(section) = repo.get(name) else {
+    let mut section = Some(&repo);
+    for part in name.split('.') {
+        section = match section.and_then(|table| table.get(part)) {
+            Some(value) => Some(as_section(name, value)?),
+            None => None,
+        };
+    }
+    let Some(section) = section else {
         return Ok(merged);
     };
-    for (key, value) in as_section(name, section)? {
+    for (key, value) in section {
         if !merged.contains_key(key) {
             return Err(in_file(format!("[{name}] has no setting {key}")));
         }
@@ -305,6 +329,7 @@ mod tests {
                         about: "Shorter here.".to_string(),
                         command: Command::BuiltIn("function-lines"),
                         paths: Vec::new(),
+                        ignore: Vec::new(),
                         warn: 30,
                         fail: 30,
                     }
@@ -315,6 +340,7 @@ mod tests {
                         about: "Hides dependencies.".to_string(),
                         command: Command::Script("scripts/count ServiceLocator".to_string()),
                         paths: vec!["*.cs".to_string()],
+                        ignore: Vec::new(),
                         warn: 0,
                         fail: 5,
                     }
@@ -428,13 +454,40 @@ mod tests {
     }
 
     #[test]
-    fn the_old_name_for_measures_is_an_error() {
-        let dir = repo("config-metrics", Some("[metrics]\nignore = [\"gen/**\"]\n"));
-        let err = ignored(&dir, "measures").unwrap_err();
+    fn old_section_names_are_errors() {
+        for (old, new) in [("metrics", "measures"), ("dupes", "tools.dupes")] {
+            let config = format!("[{old}]\nignore = [\"gen/**\"]\n");
+            let dir = repo("config-old-names", Some(&config));
+            let err = ignored(&dir, &[new]).unwrap_err();
+            fs::remove_dir_all(&dir).unwrap();
+            assert_eq!(
+                err.to_string(),
+                format!(".workbench/config.toml: [{old}] is now called [{new}], so rename it")
+            );
+        }
+    }
+
+    #[test]
+    fn tool_settings_left_out_keep_their_defaults() {
+        let dir = repo(
+            "config-tools",
+            Some("[tools]\nignore = [\"gen/**\"]\n[tools.layout]\ncheck = true\n"),
+        );
+        let dupes = ignored(&dir, &["tools", "tools.dupes"]).unwrap();
+        let checked = (
+            in_check(&dir, "dupes").unwrap(),
+            in_check(&dir, "layout").unwrap(),
+        );
+        let typo = fs::write(dir.join(".workbench/config.toml"), "[tools.dupez]\n")
+            .map(|()| ignored(&dir, &["tools", "tools.dupes"]));
         fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(dupes.first().map(String::as_str), Some("gen/**"));
+        assert!(dupes.contains(&"**/tests/**".to_string()), "{dupes:?}");
+        assert_eq!(checked, (true, true));
         assert_eq!(
-            err.to_string(),
-            ".workbench/config.toml: [metrics] is now called [measures], so rename it"
+            typo.unwrap().unwrap_err().to_string(),
+            ".workbench/config.toml: [tools] has no setting dupez"
         );
     }
 }

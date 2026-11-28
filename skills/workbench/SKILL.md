@@ -11,23 +11,28 @@ description: Check code quality in this repo with the workbench CLI, which finds
 
 Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only problems your changes introduced, not ones that were already there. It can't see what you've already committed, so on a branch, or after committing as you go, run `workbench check --base main` before you merge or hand the work over. Otherwise problems from earlier commits slip through.
 
-- Exit 0: no problems introduced. There may still be warnings, listed on stdout.
+- Exit 0: no problems introduced. There may still be warnings, listed on stdout, which deserve a look too.
 - Exit 1: problems found, listed on stdout.
 - Exit 2: workbench couldn't run, such as a bad `--base` or a plugin measure that failed. The error is on stderr.
 
-A problem is duplicated code, or a measure in `.workbench/config.toml` your changes took over its `fail` limit, or made worse where it already was:
+A problem is a measure in `.workbench/config.toml` your changes took over its `fail` limit, or made worse where it already was:
 
 ```
-Duplicated code
-  new       src/billing.rs:40-58
-  existing  src/orders.rs:12-30
-  differs in: invoice / order, Invoice.total / Order.total
-
 src/report/mod.rs  health 6.7 -> 5.8
   Long function (fail)
     src/report/mod.rs:152-262  gather
     124 lines (fail 80), was 106
     Split it into steps that each have a name.
+```
+
+Warnings follow the problems. Duplicated code your changes added is one, never a problem, since duplicate detection can't tell a deliberate copy from a mistake:
+
+```
+Warning: duplicated code
+  new       src/billing.rs:40-58
+  existing  src/orders.rs:12-30
+  differs in: invoice / order, Invoice.total / Order.total
+  Reuse the existing code, or extract it so both can share it.
 ```
 
 `new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
@@ -36,7 +41,7 @@ Duplication is fine when the copies can drift apart without anything breaking, o
 
 A file's health is its score from 1 to 10 before and after your changes, lowered by every value over a `warn` limit. Function length is a function's own lines, leaving out functions nested in it, and nesting counts control flow, not indentation. Fix a failure the way its last line says, and run `check` again. Code that was over a limit before and that you didn't touch isn't reported.
 
-Warnings follow the problems, for code your changes took over `warn`, or made worse where it already was:
+Code your changes took over a measure's `warn` limit, or made worse where it already was, is a warning too:
 
 ```
 Warning: long function
@@ -44,7 +49,9 @@ Warning: long function
   75 lines (warn 40), was 70
 ```
 
-They don't fail the check.
+They don't fail the check. Duplicate detection runs in `check` and layout doesn't, unless `check` under `[tools.dupes]` or `[tools.layout]` in `.workbench/config.toml` says otherwise.
+
+`workbench validate` lists every value over a `fail` limit across the repo, whether your changes caused it or not, and exits 1 if there are any. `--warn` adds every warning, including all duplicated code. Use it when asked what the repo's state is, not to check your own changes.
 
 ## When asked what to refactor
 
@@ -93,7 +100,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 ## Skipping paths
 
-`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for the `[[measure]]`s (health scores, `check`, `validate` and hotspots) and `[dupes]` for duplicate detection. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
+`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for every measure (health scores and hotspots, and their part of `check` and `validate`), `ignore` in a `[[measure]]` for that one, `[tools]` for every tool, and `[tools.dupes]` and `[tools.layout]` for one each. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
 
 ## Tracking a pattern
 

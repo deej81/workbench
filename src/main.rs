@@ -64,7 +64,8 @@ workbench validate [--warn]: list every value over a measure's fail limit
 Unlike check, it covers every file, not only what changed. Exits 1 if there
 are any failures.
 
-  --warn  also list values over a warn limit, which don't fail it
+  --warn  also list warnings, which don't fail it: values over a warn limit,
+          and findings of the tools .workbench/config.toml runs in check
 "
         }
         "dupes" => "workbench dupes: list duplicated code\n",
@@ -144,8 +145,8 @@ fn main() -> ExitCode {
         ["report", "--text"] => print_report(&root),
         ["file", path] => print_file(&root, &cwd, path),
         ["measure", name, path] => print_measure(&root, &cwd, name, path),
-        ["validate"] => check::print_over_limits(&root, check::Level::Fail),
-        ["validate", "--warn"] => check::print_over_limits(&root, check::Level::Warn),
+        ["validate"] => check::print_validate(&root, check::Level::Fail),
+        ["validate", "--warn"] => check::print_validate(&root, check::Level::Warn),
         ["dupes"] => print_dupes(&root),
         ["layout"] => print_layout(&root),
         ["trust"] => run_trust(&root),

@@ -24,7 +24,7 @@ fn init_sets_up_the_repo_and_is_safe_to_rerun() {
         "Created .workbench/.gitignore\nCreated .workbench/config.toml\n"
     );
     let config = fs::read_to_string(dir.join(".workbench/config.toml")).unwrap();
-    assert!(config.contains("[dupes]"));
+    assert!(config.contains("[tools.dupes]"));
     assert!(!dir.join(".claude").exists());
 
     fs::write(dir.join(".workbench/.gitignore"), "custom\n").unwrap();

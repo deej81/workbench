@@ -4,27 +4,143 @@ use std::io;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
-use crate::config::Measure;
+use crate::config::{self, Measure};
 use crate::dupes::{self, Location};
 use crate::files;
 use crate::health::{by_name, Engine, Health, Values};
 use crate::history::{self, Blobs};
 use crate::language;
+use crate::layout;
 
 mod print;
 
-pub use print::{print, print_over_limits};
+pub use print::{print, print_validate};
+
+/// What `check` or `validate` found: the measures' findings, and those of each
+/// tool the config runs in them.
+pub struct Found {
+    pub health: Vec<FileHealth>,
+    pub dupes: Vec<Dupe>,
+    pub layout: Vec<layout::Group>,
+}
+
+impl Found {
+    pub fn failures(&self) -> usize {
+        self.count(Level::Fail)
+    }
+
+    /// Each tool finding is one, as tools only ever warn.
+    pub fn warnings(&self) -> usize {
+        let layout: usize = self
+            .layout
+            .iter()
+            .map(|group| group.gaps.len() + group.scattered.len())
+            .sum();
+        self.count(Level::Warn) + self.dupes.len() + layout
+    }
+
+    fn count(&self, level: Level) -> usize {
+        self.health
+            .iter()
+            .flat_map(|file| &file.findings)
+            .filter(|finding| finding.level == level)
+            .count()
+    }
+}
+
+/// What the changes since `base` introduced.
+pub fn introduced(root: &Path, base: &str) -> io::Result<Found> {
+    Ok(Found {
+        health: health(root, base)?,
+        dupes: if config::in_check(root, "dupes")? {
+            introduced_dupes(root, base)?
+        } else {
+            Vec::new()
+        },
+        layout: if config::in_check(root, "layout")? {
+            introduced_layout(root, base)?
+        } else {
+            Vec::new()
+        },
+    })
+}
+
+/// Everything at `lowest` or above in the working tree, however it got there.
+/// Tools only warn, so they're left out unless `lowest` is `Warn`.
+pub fn current(root: &Path, lowest: Level) -> io::Result<Found> {
+    let tools = lowest == Level::Warn;
+    let dupes = if tools && config::in_check(root, "dupes")? {
+        dupes::find(root)?
+            .groups
+            .into_iter()
+            .map(|group| Dupe {
+                new: Vec::new(),
+                existing: group.copies,
+                differences: group.differences,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let layout = if tools && config::in_check(root, "layout")? {
+        let mut groups = layout::find(root)?;
+        groups.retain(layout::Group::has_findings);
+        groups
+    } else {
+        Vec::new()
+    };
+    Ok(Found {
+        health: over_limits(root, lowest)?,
+        dupes,
+        layout,
+    })
+}
 
 /// A group of duplicated code that the changes added to.
 pub struct Dupe {
-    /// Copies on changed lines.
+    /// Copies on changed lines, empty where nothing changed.
     pub new: Vec<Location>,
     pub existing: Vec<Location>,
     pub differences: Vec<Vec<String>>,
 }
 
+/// Layout findings in the working tree that weren't at `base`: a sibling newly
+/// missing a role, or a kind of file newly kept somewhere different.
+fn introduced_layout(root: &Path, base: &str) -> io::Result<Vec<layout::Group>> {
+    let before = layout::find_at(root, &commit(root, base)?)?;
+    let was_missing = |role: &str, sibling: &String| {
+        before
+            .iter()
+            .flat_map(|group| &group.gaps)
+            .any(|gap| gap.role == role && gap.missing.contains(sibling))
+    };
+    let was_placed = |kind: &str, place: &(String, Vec<String>)| {
+        before
+            .iter()
+            .flat_map(|group| &group.scattered)
+            .filter(|scattered| scattered.kind == kind)
+            .any(|scattered| scattered.places.contains(place))
+    };
+    let mut groups = layout::find(root)?;
+    for group in &mut groups {
+        group.gaps.retain(|gap| {
+            gap.missing
+                .iter()
+                .any(|sibling| !was_missing(&gap.role, sibling))
+        });
+        group.scattered.retain(|scattered| {
+            scattered
+                .places
+                .iter()
+                .any(|place| !was_placed(&scattered.kind, place))
+        });
+    }
+    groups.retain(layout::Group::has_findings);
+    Ok(groups)
+}
+
 /// Duplicated code in the working tree that the changes since `base` added to.
-pub fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
+fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
     let base = commit(root, base)?;
     let base = base.as_str();
 
@@ -102,7 +218,7 @@ impl Level {
 /// or made worse where they already were. Code over a level that the changes
 /// didn't touch isn't reported. A plugin measure's error is returned, rather
 /// than left out as the report does, so a check never passes without it.
-pub fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
+fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
     let base = commit(root, base)?;
     let changed = changed_lines(root, &base)?;
     let ignored = files::ignored(root, files::Check::Measures)?;
@@ -131,7 +247,7 @@ pub fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
 
 /// Every file in the working tree with values at `lowest` or above, keeping
 /// only those findings.
-pub fn over_limits(root: &Path, lowest: Level) -> io::Result<Vec<FileHealth>> {
+fn over_limits(root: &Path, lowest: Level) -> io::Result<Vec<FileHealth>> {
     let engine = Engine::open(root)?;
     let whole_file = 1..=usize::MAX;
     let mut paths: Vec<PathBuf> = files::walk(root, files::Check::Measures)?.collect();

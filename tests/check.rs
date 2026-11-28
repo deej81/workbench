@@ -74,20 +74,20 @@ fn clean_tree_reports_nothing() {
 }
 
 #[test]
-fn reports_a_new_untracked_copy() {
+fn warns_of_a_new_untracked_copy() {
     let dir = repo("check-untracked");
     fs::write(dir.join("a.rs"), TOTAL).unwrap();
     commit_all(&dir);
     fs::write(dir.join("b.rs"), renamed()).unwrap();
 
     let (code, out) = check(&dir, &[]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 0);
     assert_eq!(
         out,
         "\
-1 problem introduced since HEAD
+No problems introduced since HEAD.
 
-Duplicated code
+Warning: duplicated code
   new       b.rs:1-13
   existing  a.rs:1-13
   differs in: total / weight, items / parcels, item / parcel, +3 more
@@ -97,7 +97,7 @@ Duplicated code
 }
 
 #[test]
-fn reports_a_copy_added_to_a_tracked_file() {
+fn warns_of_a_copy_added_to_a_tracked_file() {
     let dir = repo("check-modified");
     fs::write(dir.join("a.rs"), TOTAL).unwrap();
     fs::write(dir.join("b.rs"), "fn other() {}\n").unwrap();
@@ -109,7 +109,7 @@ fn reports_a_copy_added_to_a_tracked_file() {
     .unwrap();
 
     let (code, out) = check(&dir, &[]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 0);
     assert!(
         out.contains("  new       b.rs:3-15\n  existing  a.rs:1-13\n"),
         "{out}"
@@ -140,9 +140,9 @@ fn compares_against_an_earlier_base() {
     assert_eq!((code, out.as_str()), CLEAN);
 
     let (code, out) = check(&dir, &["--base", "HEAD~1"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 0);
     assert!(
-        out.starts_with("1 problem introduced since HEAD~1\n"),
+        out.starts_with("No problems introduced since HEAD~1.\n\nWarning: duplicated code\n"),
         "{out}"
     );
     assert!(out.contains("  new       b.rs:1-13\n"), "{out}");
@@ -525,5 +525,87 @@ Warning: long function
     assert_eq!(
         run(&["--warn"]),
         (0, "No failures or warnings.\n".to_string())
+    );
+}
+
+#[test]
+fn tools_run_in_check_only_where_the_config_says() {
+    let dir = repo("check-tools-off");
+    fs::create_dir_all(dir.join(".workbench")).unwrap();
+    fs::write(
+        dir.join(".workbench/config.toml"),
+        "[tools.dupes]\ncheck = false\n",
+    )
+    .unwrap();
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    commit_all(&dir);
+    fs::write(dir.join("b.rs"), renamed()).unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!((code, out.as_str()), CLEAN);
+}
+
+const ROLES: [&str; 5] = ["live", "view", "schema", "admin", "worker"];
+
+/// `siblings` each with a file in every role, under `games/`.
+fn games(dir: &Path, siblings: &[&str]) {
+    for sibling in siblings {
+        fs::create_dir_all(dir.join("games").join(sibling)).unwrap();
+        for role in ROLES {
+            let path = dir.join(format!("games/{sibling}/{sibling}_{role}.ex"));
+            fs::write(path, format!("# {sibling} {role}\n")).unwrap();
+        }
+    }
+}
+
+#[test]
+fn check_lists_layout_gaps_the_changes_made_once_turned_on() {
+    let dir = repo("check-layout");
+    fs::create_dir_all(dir.join(".workbench")).unwrap();
+    fs::write(
+        dir.join(".workbench/config.toml"),
+        "[tools.layout]\ncheck = true\n",
+    )
+    .unwrap();
+    games(&dir, &["alpha", "beta", "gamma", "delta"]);
+    fs::remove_file(dir.join("games/delta/delta_worker.ex")).unwrap();
+    commit_all(&dir);
+    fs::remove_file(dir.join("games/gamma/gamma_admin.ex")).unwrap();
+
+    let (code, out) = check(&dir, &[]);
+    assert_eq!(code, 0);
+    assert!(
+        out.contains("Warning: features laid out unlike their siblings\n"),
+        "{out}"
+    );
+    assert!(out.contains("_admin.ex  missing for gamma"), "{out}");
+    assert!(!out.contains("worker"), "{out}");
+}
+
+#[test]
+fn validate_warns_of_every_duplicate() {
+    let dir = repo("validate-dupes");
+    fs::write(dir.join("a.rs"), TOTAL).unwrap();
+    fs::write(dir.join("b.rs"), renamed()).unwrap();
+    commit_all(&dir);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+        .args(["validate", "--warn"])
+        .current_dir(&dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "\
+0 failures, 1 warning
+
+Warning: duplicated code
+  a.rs:1-13
+  b.rs:1-13
+  differs in: total / weight, items / parcels, item / parcel, +3 more
+  Extract one shared version instead of repeating the code.
+"
     );
 }

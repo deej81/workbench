@@ -13,6 +13,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::files::{self, Check};
+use crate::history::{self, Blobs};
 
 /// Fewer shared roles than this is a coincidence of naming, like `accounts` and
 /// `countdown` both having a context module and a test.
@@ -59,18 +60,39 @@ pub struct Gap {
 pub fn find(root: &Path) -> io::Result<Vec<Group>> {
     // Binary assets, like a font's weights or an icon per theme, are alike in
     // name only.
-    let paths: Vec<PathBuf> = files::walk(root, Check::Measures)?
+    let paths: Vec<PathBuf> = files::walk(root, Check::Layout)?
         .filter(|path| is_text(&root.join(path)))
         .collect();
     Ok(groups(&paths))
 }
 
+/// As `find`, for the files at `commit` rather than in the working tree.
+pub fn find_at(root: &Path, commit: &str) -> io::Result<Vec<Group>> {
+    let mut blobs = Blobs::open(root)?;
+    let mut paths = Vec::new();
+    for (path, blob) in history::tree_files(root, &files::ignored(root, Check::Layout)?, commit)? {
+        if is_text_start(&blobs.read(&blob)?) {
+            paths.push(path);
+        }
+    }
+    Ok(groups(&paths))
+}
+
 fn is_text(path: &Path) -> bool {
-    // Git's own test: a NUL in the first 8000 bytes.
     let mut start = Vec::new();
     File::open(path)
-        .and_then(|file| file.take(8000).read_to_end(&mut start))
-        .is_ok_and(|_| !start.contains(&0))
+        .and_then(|file| file.take(TEXT_TEST_BYTES).read_to_end(&mut start))
+        .is_ok_and(|_| is_text_start(&start))
+}
+
+// Git's own test: a NUL in the first 8000 bytes.
+const TEXT_TEST_BYTES: u64 = 8000;
+
+fn is_text_start(bytes: &[u8]) -> bool {
+    !bytes
+        .iter()
+        .take(TEXT_TEST_BYTES as usize)
+        .any(|&byte| byte == 0)
 }
 
 pub fn groups(paths: &[PathBuf]) -> Vec<Group> {

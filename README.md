@@ -9,7 +9,8 @@ Early. What works today:
 - File length and complexity stats (median, mean, max), overall and per language. Complexity is total indentation, in levels of the file's own indent width
 - File health: function length and nesting depth per function, and file length, each with warn and fail limits in `.workbench/config.toml`, scoring every version of every file from 1 to 10
 - Plugin measures: a repo's own commands that count something per file, like uses of an API being phased out, run only once `workbench trust` has recorded them
-- `workbench check`: duplicated code your changes added, and measures they took over a limit or made worse, following moved files
+- `workbench check`: measures your changes took over a limit or made worse, following moved files, and duplicated code they added, as a warning
+- `workbench validate`: every value over a measure's `fail` limit, wherever it is, and with `--warn`, warnings and tool findings too
 - Hotspots: changes in the last 90 days × points lost from the file's health score, restarting the count after a file is rewritten, for files changed at least 3 times, and the files whose score fell or rose most over those days
 - Structural duplicate detection for Rust, TypeScript, JavaScript and Elixir, plus private functions sharing a name in several files, and fixes that changed some copies and not the others
 - Sibling layout: features built alike, like several games, that keep the same kind of file in different places
@@ -117,11 +118,11 @@ Built-in measures are declared like any other, as `workbench measure <name>` com
 
 Each file version scores from 1 to 10: 10, less 2 points for every warn-to-fail span a value is past `warn`, summed over measures and functions. From the scores over time, workbench shows the files getting worse fastest, the score change a diff causes, a repo-wide score weighted by lines, and each file's score history.
 
-`check` fails when a diff takes code over `fail`, or makes code already over it worse, and warns the same way for `warn`. Code over a limit that the diff didn't touch isn't reported.
+`check` fails when a diff takes code over `fail`, or makes code already over it worse, and warns the same way for `warn`. Code over a limit that the diff didn't touch isn't reported. `validate` lists every value over `fail` wherever it is, and with `--warn`, every value over `warn` too.
 
 ### Findings
 
-Workbench reports two things: metrics, which it measures and charts over time, and findings, which are places worth a look. A finding is a prompt, not a verdict; some turn out to be deliberate.
+Workbench reports two things: metrics, which it measures and charts over time, and findings, which are places worth a look. A finding is a prompt, not a verdict; some turn out to be deliberate. The checks that find them from the code alone, duplicate detection and sibling layout, are what the config calls tools, and their findings only ever warn.
 
 - **Sibling layout.** `workbench layout` finds features built the same way, like three games, from their paths alone. A feature's name at the start of a path component, as in `live/countdown_live.ex`, gives the file a role, `live/{}_live.ex`. Names sharing many roles are grouped as siblings, merging the most alike first so a feature resembling one sibling isn't chained on. It reports roles most siblings have and some lack, and one kind of file, like `components.ex`, in a different place per sibling. Only text files count, a kind of file needs the feature's name in its own name or directory, and a group needs three siblings, since two can't outvote each other.
 - **Hotspots.** Rank code by change frequency × points lost from its health score, showing the readings over limits that lost them. Code that's hard to work with and keeps changing is where refactoring pays off first. Files that have lost nothing drop out, however big they are.
@@ -147,9 +148,9 @@ Some things, like running tests for coverage, vary too much between repos to gue
 
 ### Configuration
 
-`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every command, for the measures, and for duplicate detection, which skips tests, benchmarks and migrations by default. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
+`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for everything, for every measure, for every tool, and for each tool on its own, where duplicate detection skips tests, benchmarks and migrations by default. Each tool also sets whether `check` and `validate` run it: duplicate detection by default, and layout not, as a feature missing a file is often deliberate. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
 
-It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths`. `workbench check` fails on values your changes took over `fail`, and `workbench validate` on any. A section left out keeps its defaults, as does a hotspot setting left out of `[hotspots]`. A repo that lists any measures replaces the defaults, so one it leaves out is off.
+It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths` and skipping some `ignore`. `workbench check` fails on values your changes took over `fail`, and `workbench validate` on any. A section left out keeps its defaults, as does a setting left out of its section. A repo that lists any measures replaces the defaults, so one it leaves out is off.
 
 #### Writing a plugin
 

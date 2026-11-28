@@ -258,6 +258,7 @@ mod tests {
             about: String::new(),
             command: Command::BuiltIn(command),
             paths: Vec::new(),
+            ignore: Vec::new(),
             warn,
             fail,
         };

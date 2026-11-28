@@ -32,18 +32,21 @@ const IGNORED: &[&str] = &[
     "*.svg",
 ];
 
-/// The checks that can skip paths of their own.
+/// The measures, and each tool, which can skip paths of their own.
 #[derive(Clone, Copy)]
 pub enum Check {
     Measures,
     Dupes,
+    Layout,
 }
 
 impl Check {
-    fn section(self) -> &'static str {
+    /// The config sections whose `ignore` lists it skips, besides `[ignore]`.
+    fn sections(self) -> &'static [&'static str] {
         match self {
-            Check::Measures => "measures",
-            Check::Dupes => "dupes",
+            Check::Measures => &["measures"],
+            Check::Dupes => &["tools", "tools.dupes"],
+            Check::Layout => &["tools", "tools.layout"],
         }
     }
 }
@@ -57,7 +60,7 @@ pub fn ignored(root: &Path, check: Check) -> io::Result<Override> {
             .add(&format!("!{pattern}"))
             .expect("built-in patterns are valid globs");
     }
-    for pattern in config::ignored(root, check.section())? {
+    for pattern in config::ignored(root, check.sections())? {
         overrides.add(&format!("!{pattern}")).map_err(|err| {
             // The error would show the `!` added above, which isn't in the file.
             let reason = match err {
@@ -453,21 +456,34 @@ end
             paths = ["vendored/**"]
             [measures]
             ignore = ["generated/**"]
-            [dupes]
+            [tools]
+            ignore = ["tooled/**"]
+            [tools.dupes]
             ignore = ["cases/**"]
+            [tools.layout]
+            ignore = ["laid/**"]
         "#;
-        let files = ["a.rs", "vendored/b.rs", "generated/c.rs", "cases/d.rs"];
+        let files = [
+            "a.rs",
+            "vendored/b.rs",
+            "generated/c.rs",
+            "cases/d.rs",
+            "tooled/e.rs",
+            "laid/f.rs",
+        ];
         let dir = repo("scoped", Some(config), &files);
         let measures = walked(&dir, Check::Measures);
         let dupes = walked(&dir, Check::Dupes);
+        let layout = walked(&dir, Check::Layout);
         let in_history = ignored(&dir, Check::Dupes)
             .unwrap()
             .matched("cases/d.rs", false)
             .is_ignore();
         fs::remove_dir_all(&dir).unwrap();
 
-        assert_eq!(measures, ["a.rs", "cases/d.rs"]);
-        assert_eq!(dupes, ["a.rs", "generated/c.rs"]);
+        assert_eq!(measures, ["a.rs", "cases/d.rs", "laid/f.rs", "tooled/e.rs"]);
+        assert_eq!(dupes, ["a.rs", "generated/c.rs", "laid/f.rs"]);
+        assert_eq!(layout, ["a.rs", "cases/d.rs", "generated/c.rs"]);
         assert!(in_history);
     }
 
@@ -487,7 +503,11 @@ end
 
     #[test]
     fn a_section_replaces_its_defaults() {
-        let dir = repo("replaced", Some("[dupes]\nignore = []\n"), &["tests/b.rs"]);
+        let dir = repo(
+            "replaced",
+            Some("[tools.dupes]\nignore = []\n"),
+            &["tests/b.rs"],
+        );
         let dupes = walked(&dir, Check::Dupes);
         fs::remove_dir_all(&dir).unwrap();
 

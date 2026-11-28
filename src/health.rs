@@ -28,6 +28,8 @@ struct Applied {
     measure: Measure,
     /// `None` for every file.
     paths: Option<Gitignore>,
+    /// `None` to skip none.
+    ignore: Option<Gitignore>,
 }
 
 /// A file version's values for each measure applying to it, and its score.
@@ -93,11 +95,11 @@ impl Engine {
         let measures = measures
             .into_iter()
             .map(|(name, measure)| {
-                let paths = paths(root, &name, &measure.paths)?;
                 Ok(Applied {
+                    paths: patterns(root, &name, &measure.paths)?,
+                    ignore: patterns(root, &name, &measure.ignore)?,
                     name: name.into(),
                     measure,
-                    paths,
                 })
             })
             .collect::<io::Result<_>>()?;
@@ -180,13 +182,16 @@ impl Engine {
 
 impl Applied {
     fn applies(&self, path: &Path) -> bool {
-        self.paths
-            .as_ref()
-            .is_none_or(|paths| paths.matched_path_or_any_parents(path, false).is_ignore())
+        let matches = |patterns: &Gitignore| {
+            patterns
+                .matched_path_or_any_parents(path, false)
+                .is_ignore()
+        };
+        self.paths.as_ref().is_none_or(matches) && !self.ignore.as_ref().is_some_and(matches)
     }
 }
 
-fn paths(root: &Path, name: &str, patterns: &[String]) -> io::Result<Option<Gitignore>> {
+fn patterns(root: &Path, name: &str, patterns: &[String]) -> io::Result<Option<Gitignore>> {
     if patterns.is_empty() {
         return Ok(None);
     }
@@ -348,6 +353,7 @@ mod tests {
             about = "a"
             command = "workbench measure function-lines"
             paths = ["src/"]
+            ignore = ["src/generated/"]
             warn = 1
             fail = 2
         "#;
@@ -362,6 +368,7 @@ mod tests {
         };
         assert_eq!(measured("src/a/b.rs"), ["file_lines", "function_lines"]);
         assert_eq!(measured("lib/a.rs"), ["file_lines"]);
+        assert_eq!(measured("src/generated/a.rs"), ["file_lines"]);
         assert_eq!(measured("src/a.md"), ["file_lines"]);
 
         let health = evaluate(&engine, "src/a.rs", source);
