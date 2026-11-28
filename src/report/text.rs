@@ -213,6 +213,16 @@ pub fn file(report: &Report, file: &FileReport) -> String {
         );
     }
     score_history(&mut text, report, file);
+    history(&mut text, report, file);
+    dupes(&mut text, file.dupes.iter().copied(), None);
+    plugin_errors(
+        &mut text,
+        &report.plugin_errors_in(file.versions).collect::<Vec<_>>(),
+    );
+    text
+}
+
+fn history(text: &mut String, report: &Report, file: &FileReport) {
     if let Some(first) = file.versions.first() {
         let _ = writeln!(
             text,
@@ -229,12 +239,6 @@ pub fn file(report: &Report, file: &FileReport) -> String {
     } else {
         text.push_str("history     not committed yet\n");
     }
-    dupes(&mut text, file.dupes.iter().copied(), None);
-    plugin_errors(
-        &mut text,
-        &report.plugin_errors_in(file.versions).collect::<Vec<_>>(),
-    );
-    text
 }
 
 /// The file's score now, its lowest and trend, and what costs it points.
@@ -258,6 +262,15 @@ fn score_history(text: &mut String, report: &Report, file: &FileReport) {
             let _ = writeln!(text, "score       {now}");
         }
     }
+    score_trend(text, file);
+    let mut label = "over limits";
+    for line in scores::describe(&report.over_limits(health), false) {
+        let _ = writeln!(text, "{label:<12}{line}");
+        label = "";
+    }
+}
+
+fn score_trend(text: &mut String, file: &FileReport) {
     // As shown, so a run of scores that only differ past the decimal is one.
     let mut trend: Vec<String> = file
         .scores()
@@ -277,11 +290,6 @@ fn score_history(text: &mut String, report: &Report, file: &FileReport) {
         "trend       {cut}{} over {versions} scored version{plural}",
         shown.join(" → ")
     );
-    let mut label = "over limits";
-    for line in scores::describe(&report.over_limits(health), false) {
-        let _ = writeln!(text, "{label:<12}{line}");
-        label = "";
-    }
 }
 
 /// `cut` says how many groups were left out, if any were.
@@ -292,33 +300,12 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut
     }
     text.push_str("\n### Duplicated code: lines × copies\n");
     for group in groups {
-        // Copies in the same file share one path, which is where most of the
-        // tokens go in big groups.
-        let mut ranges: Vec<(&Path, Vec<String>)> = Vec::new();
-        for copy in &group.copies {
-            let range = format!("{}-{}", copy.lines.start(), copy.lines.end());
-            match ranges.iter_mut().find(|(path, _)| *path == copy.path) {
-                Some((_, file_ranges)) => file_ranges.push(range),
-                None => ranges.push((&copy.path, vec![range])),
-            }
-        }
-        let mut files: Vec<String> = ranges
-            .iter()
-            .take(MAX_FILES_PER_GROUP)
-            .map(|(path, file_ranges)| format!("{}:{}", path.display(), file_ranges.join(",")))
-            .collect();
-        if ranges.len() > MAX_FILES_PER_GROUP {
-            files.push(format!(
-                "+{} more files",
-                ranges.len() - MAX_FILES_PER_GROUP
-            ));
-        }
         let _ = writeln!(
             text,
             "- {} × {}: {}",
             group.lines(),
             group.copies.len(),
-            files.join(", ")
+            copy_files(group).join(", ")
         );
         let _ = writeln!(
             text,
@@ -332,6 +319,31 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut
     if let Some(cut) = cut {
         let _ = writeln!(text, "{cut}");
     }
+}
+
+fn copy_files(group: &Group) -> Vec<String> {
+    // Copies in the same file share one path, which is where most of the
+    // tokens go in big groups.
+    let mut ranges: Vec<(&Path, Vec<String>)> = Vec::new();
+    for copy in &group.copies {
+        let range = format!("{}-{}", copy.lines.start(), copy.lines.end());
+        match ranges.iter_mut().find(|(path, _)| *path == copy.path) {
+            Some((_, file_ranges)) => file_ranges.push(range),
+            None => ranges.push((&copy.path, vec![range])),
+        }
+    }
+    let mut files: Vec<String> = ranges
+        .iter()
+        .take(MAX_FILES_PER_GROUP)
+        .map(|(path, file_ranges)| format!("{}:{}", path.display(), file_ranges.join(",")))
+        .collect();
+    if ranges.len() > MAX_FILES_PER_GROUP {
+        files.push(format!(
+            "+{} more files",
+            ranges.len() - MAX_FILES_PER_GROUP
+        ));
+    }
+    files
 }
 
 /// Each name's copies, with versions that differ in structure split by `|`.
