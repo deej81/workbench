@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
+use help::{help, PRIMER};
 use stats::Summary;
 
 mod check;
@@ -13,6 +14,7 @@ mod dupes;
 mod embeddings;
 mod files;
 mod health;
+mod help;
 mod history;
 mod init;
 mod language;
@@ -24,84 +26,6 @@ mod report;
 mod stats;
 
 const LONGEST_FILES: usize = 5;
-
-const PRIMER: &str = "\
-workbench: code quality metrics and refactoring insights for this repo
-
-  workbench init [--skill]       set up .workbench/, and optionally the agent skill
-  workbench check [--base REV]   list problems your uncommitted changes introduced
-  workbench validate [--warn]    list every value over a measure's fail limit
-  workbench dupes                list duplicated code
-  workbench layout               list features laid out unlike their siblings
-  workbench report [--out PATH]  write an HTML report of metrics over git history
-  workbench report --text        print the report as compact text, for agents
-  workbench file PATH            print what workbench knows about one file
-  workbench measure NAME PATH    print one measure of one file
-  workbench trust                trust this repo's plugin measures to run, once reviewed
-  workbench version              print the version and commit it was built from
-";
-
-fn help(command: &str) -> Option<&'static str> {
-    Some(match command {
-        "init" => {
-            "\
-workbench init [--skill]: set up .workbench/, and optionally the agent skill
-
-  --skill  also install the Claude Code skill
-"
-        }
-        "check" => {
-            "\
-workbench check [--base REV]: list problems your uncommitted changes introduced
-
-  --base REV  compare with REV instead of HEAD, e.g. main to check a whole branch
-"
-        }
-        "validate" => {
-            "\
-workbench validate [--warn]: list every value over a measure's fail limit
-
-Unlike check, it covers every file, not only what changed. Exits 1 if there
-are any failures.
-
-  --warn  also list warnings, which don't fail it: values over a warn limit,
-          and findings of the tools .workbench/config.toml runs in check
-"
-        }
-        "dupes" => "workbench dupes: list duplicated code\n",
-        "layout" => "workbench layout: list features laid out unlike their siblings\n",
-        "report" => {
-            "\
-workbench report [--out PATH | --text]: write an HTML report of metrics over git history
-
-  --out PATH  write it to PATH instead of .workbench/report.html
-  --text      print the report as compact text, for agents
-"
-        }
-        "file" => "workbench file PATH: print what workbench knows about one file\n",
-        "measure" => {
-            "\
-workbench measure NAME PATH: print one measure of one file
-
-  NAME  a built-in: function-lines or nesting-depth, printed per function as
-        `name start-end value`, or file-lines, printed as a number. Or the name of
-        any [[measure]] in .workbench/config.toml, like function_lines or a plugin,
-        which must be trusted to run
-"
-        }
-        "trust" => {
-            "\
-workbench trust: trust this repo's plugin measures to run, once reviewed
-
-Plugin measures run commands from .workbench/config.toml, so they're skipped
-until trusted. Changing a command, a file it names or anything in
-.workbench/measures/ needs trusting again.
-"
-        }
-        "version" => "workbench version: print the version and commit it was built from\n",
-        _ => return None,
-    })
-}
 
 fn main() -> ExitCode {
     // Rust ignores SIGPIPE, so writing to a closed pipe (e.g. `workbench | head`)
@@ -128,8 +52,12 @@ fn main() -> ExitCode {
     };
 
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    match args.as_slice() {
-        [] => print_summary(&root),
+    run(&root, &cwd, &args)
+}
+
+fn run(root: &Path, cwd: &Path, args: &[&str]) -> ExitCode {
+    match args {
+        [] => print_summary(root),
         ["help" | "--help" | "-h"] => {
             print!("{PRIMER}");
             ExitCode::SUCCESS
@@ -138,20 +66,20 @@ fn main() -> ExitCode {
             print!("{}", help(command).unwrap_or_default());
             ExitCode::SUCCESS
         }
-        ["init"] => run_init(&root, false),
-        ["init", "--skill"] => run_init(&root, true),
-        ["report"] => write_report(&root, &root.join(".workbench").join("report.html")),
-        ["report", "--out", out] => write_report(&root, Path::new(out)),
-        ["report", "--text"] => print_report(&root),
-        ["file", path] => print_file(&root, &cwd, path),
-        ["measure", name, path] => print_measure(&root, &cwd, name, path),
-        ["validate"] => check::print_validate(&root, check::Level::Fail),
-        ["validate", "--warn"] => check::print_validate(&root, check::Level::Warn),
-        ["dupes"] => print_dupes(&root),
-        ["layout"] => print_layout(&root),
-        ["trust"] => run_trust(&root),
-        ["check"] => check::print(&root, "HEAD"),
-        ["check", "--base", base] => check::print(&root, base),
+        ["init"] => run_init(root, false),
+        ["init", "--skill"] => run_init(root, true),
+        ["report"] => write_report(root, &root.join(".workbench").join("report.html")),
+        ["report", "--out", out] => write_report(root, Path::new(out)),
+        ["report", "--text"] => print_report(root),
+        ["file", path] => print_file(root, cwd, path),
+        ["measure", name, path] => print_measure(root, cwd, name, path),
+        ["validate"] => check::print_validate(root, check::Level::Fail),
+        ["validate", "--warn"] => check::print_validate(root, check::Level::Warn),
+        ["dupes"] => print_dupes(root),
+        ["layout"] => print_layout(root),
+        ["trust"] => run_trust(root),
+        ["check"] => check::print(root, "HEAD"),
+        ["check", "--base", base] => check::print(root, base),
         // 1 means problems were found, so a usage error mustn't look like one.
         ["check", ..] => {
             eprint!("{PRIMER}");
