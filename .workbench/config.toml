@@ -106,4 +106,15 @@ ignore = []
 # listing commands changing whenever a command is added.
 [tools.coupling]
 check = false
-ignore = []
+ignore = [
+  # Docs and tests, which change with the code they describe or check, as they
+  # should
+  "*.md",
+  "**/docs/**",
+  "**/tests/**",
+  "**/test/**",
+  "**/__tests__/**",
+  "*.test.*",
+  "*.spec.*",
+  "*_test.exs",
+]
