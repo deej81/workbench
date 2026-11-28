@@ -96,46 +96,8 @@ fn is_text_start(bytes: &[u8]) -> bool {
 }
 
 pub fn groups(paths: &[PathBuf]) -> Vec<Group> {
-    // role -> name -> that name's file in the role
-    let mut roles: BTreeMap<String, BTreeMap<String, PathBuf>> = BTreeMap::new();
-    for path in paths {
-        let components = normalized(path);
-        let names: BTreeSet<String> = components
-            .iter()
-            .flat_map(|(stem, _)| prefixes(stem))
-            .collect();
-        for name in names {
-            roles
-                .entry(role(&components, &name))
-                .or_default()
-                .entry(name)
-                .or_insert_with(|| path.clone());
-        }
-    }
-    let mut role_count: HashMap<&str, usize> = HashMap::new();
-    let mut shared: HashMap<(&str, &str), usize> = HashMap::new();
-    for names in roles.values() {
-        if !(2..=MAX_NAMES_PER_ROLE).contains(&names.len()) {
-            continue;
-        }
-        let names: Vec<&str> = names.keys().map(String::as_str).collect();
-        for (i, a) in names.iter().enumerate() {
-            *role_count.entry(a).or_default() += 1;
-            for b in &names[i + 1..] {
-                *shared.entry((a, b)).or_default() += 1;
-            }
-        }
-    }
-
-    // Percent of the roles either name has that both have.
-    let mut overlap: HashMap<(&str, &str), usize> = HashMap::new();
-    for (&(a, b), &both) in &shared {
-        if both >= MIN_SHARED_ROLES {
-            let either = role_count[a] + role_count[b] - both;
-            overlap.insert((a, b), both * 100 / either);
-            overlap.insert((b, a), both * 100 / either);
-        }
-    }
+    let roles = roles(paths);
+    let overlap = overlap(&roles);
     let mut sibling_sets: Vec<Vec<String>> = clusters(&overlap)
         .into_iter()
         .filter(|set| set.len() >= MIN_SIBLINGS)
@@ -156,6 +118,55 @@ pub fn groups(paths: &[PathBuf]) -> Vec<Group> {
             .then(a.siblings.cmp(&b.siblings))
     });
     groups
+}
+
+/// Role -> name -> that name's file in the role.
+fn roles(paths: &[PathBuf]) -> BTreeMap<String, BTreeMap<String, PathBuf>> {
+    let mut roles: BTreeMap<String, BTreeMap<String, PathBuf>> = BTreeMap::new();
+    for path in paths {
+        let components = normalized(path);
+        let names: BTreeSet<String> = components
+            .iter()
+            .flat_map(|(stem, _)| prefixes(stem))
+            .collect();
+        for name in names {
+            roles
+                .entry(role(&components, &name))
+                .or_default()
+                .entry(name)
+                .or_insert_with(|| path.clone());
+        }
+    }
+    roles
+}
+
+/// Percent of the roles either name has that both have, for names sharing
+/// enough roles to be siblings.
+fn overlap(roles: &BTreeMap<String, BTreeMap<String, PathBuf>>) -> HashMap<(&str, &str), usize> {
+    let mut role_count: HashMap<&str, usize> = HashMap::new();
+    let mut shared: HashMap<(&str, &str), usize> = HashMap::new();
+    for names in roles.values() {
+        if !(2..=MAX_NAMES_PER_ROLE).contains(&names.len()) {
+            continue;
+        }
+        let names: Vec<&str> = names.keys().map(String::as_str).collect();
+        for (i, a) in names.iter().enumerate() {
+            *role_count.entry(a).or_default() += 1;
+            for b in &names[i + 1..] {
+                *shared.entry((a, b)).or_default() += 1;
+            }
+        }
+    }
+
+    let mut overlap: HashMap<(&str, &str), usize> = HashMap::new();
+    for (&(a, b), &both) in &shared {
+        if both >= MIN_SHARED_ROLES {
+            let either = role_count[a] + role_count[b] - both;
+            overlap.insert((a, b), both * 100 / either);
+            overlap.insert((b, a), both * 100 / either);
+        }
+    }
+    overlap
 }
 
 /// `None` when the siblings are only ever whole files, like `LICENSE-MIT` and
@@ -193,9 +204,18 @@ fn group(
             });
         }
     }
-    // Places that overlap are a sibling with two files of the kind, not one file
-    // put somewhere else.
-    let scattered = by_kind
+    structured.then_some(Group {
+        siblings,
+        shared_roles,
+        gaps,
+        scattered: scattered(by_kind),
+    })
+}
+
+/// Places that overlap are a sibling with two files of the kind, not one file
+/// put somewhere else.
+fn scattered(by_kind: BTreeMap<String, Vec<(String, Vec<String>)>>) -> Vec<Scattered> {
+    by_kind
         .into_iter()
         .filter(|(kind, places)| {
             let holders: usize = places.iter().map(|(_, having)| having.len()).sum();
@@ -204,13 +224,7 @@ fn group(
             !kind.is_empty() && places.len() > 1 && holders == distinct.len()
         })
         .map(|(kind, places)| Scattered { kind, places })
-        .collect();
-    structured.then_some(Group {
-        siblings,
-        shared_roles,
-        gaps,
-        scattered,
-    })
+        .collect()
 }
 
 /// What a role's file is, wherever it sits: `live/{}_live/components.ex` and
@@ -310,27 +324,7 @@ fn extends(set: &[String], other: &[String]) -> bool {
 fn clusters(overlap: &HashMap<(&str, &str), usize>) -> Vec<Vec<String>> {
     let names: BTreeSet<&str> = overlap.keys().map(|&(a, _)| a).collect();
     let mut clusters: Vec<Vec<&str>> = names.into_iter().map(|name| vec![name]).collect();
-    let average = |a: &[&str], b: &[&str]| -> usize {
-        let total: usize = a
-            .iter()
-            .flat_map(|x| {
-                b.iter()
-                    .map(move |y| overlap.get(&(*x, *y)).copied().unwrap_or(0))
-            })
-            .sum();
-        total / (a.len() * b.len())
-    };
-    loop {
-        let mut best: Option<(usize, usize, usize)> = None;
-        for i in 0..clusters.len() {
-            for j in i + 1..clusters.len() {
-                let score = average(&clusters[i], &clusters[j]);
-                if score >= MIN_OVERLAP_PERCENT && best.is_none_or(|(s, _, _)| score > s) {
-                    best = Some((score, i, j));
-                }
-            }
-        }
-        let Some((_, i, j)) = best else { break };
+    while let Some((i, j)) = most_alike(overlap, &clusters) {
         let merged = clusters.swap_remove(j);
         clusters[i].extend(merged);
     }
@@ -342,6 +336,35 @@ fn clusters(overlap: &HashMap<(&str, &str), usize>) -> Vec<Vec<String>> {
             set
         })
         .collect()
+}
+
+/// The two clusters with the highest average overlap, if it reaches
+/// `MIN_OVERLAP_PERCENT`.
+fn most_alike(
+    overlap: &HashMap<(&str, &str), usize>,
+    clusters: &[Vec<&str>],
+) -> Option<(usize, usize)> {
+    let mut best: Option<(usize, usize, usize)> = None;
+    for i in 0..clusters.len() {
+        for j in i + 1..clusters.len() {
+            let score = average_overlap(overlap, &clusters[i], &clusters[j]);
+            if score >= MIN_OVERLAP_PERCENT && best.is_none_or(|(s, _, _)| score > s) {
+                best = Some((score, i, j));
+            }
+        }
+    }
+    best.map(|(_, i, j)| (i, j))
+}
+
+fn average_overlap(overlap: &HashMap<(&str, &str), usize>, a: &[&str], b: &[&str]) -> usize {
+    let total: usize = a
+        .iter()
+        .flat_map(|x| {
+            b.iter()
+                .map(move |y| overlap.get(&(*x, *y)).copied().unwrap_or(0))
+        })
+        .sum();
+    total / (a.len() * b.len())
 }
 
 #[cfg(test)]
