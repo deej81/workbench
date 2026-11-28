@@ -8,11 +8,18 @@ use std::path::{Path, PathBuf};
 use crate::files;
 use fingerprint::fingerprint;
 
+mod drift;
 mod fingerprint;
+mod namesakes;
 mod sql;
 mod values;
 
+pub use drift::{describe_partial_fixes, PartialFix};
+pub use namesakes::Namesakes;
 pub use values::values;
+
+/// What duplicate detection can't find, so a reader knows to look further.
+pub const SCOPE: &str = "Only copies with the same structure, or private functions sharing a name, are found. Copies rewritten in another shape, and short expressions repeated across files, aren't.";
 
 // Enough to judge whether copies do the same thing, without big groups costing
 // many tokens.
@@ -38,6 +45,8 @@ pub struct Group {
     /// The names and values that differ between copies, one entry per place
     /// with the distinct texts in copy order, each pairing listed once.
     pub differences: Vec<Vec<String>>,
+    /// Filled in by `Found::add_history`.
+    pub partial_fixes: Vec<PartialFix>,
     nodes: usize,
 }
 
@@ -84,9 +93,40 @@ pub fn describe_differences(differences: &[Vec<String>]) -> String {
     format!("differs in: {}", shown.join(", "))
 }
 
-/// Groups of structurally identical code in the working tree, those spanning
-/// several files first, then those with the most duplicated lines.
-pub fn find(root: &Path) -> io::Result<Vec<Group>> {
+/// Duplicated code in the working tree.
+pub struct Found {
+    /// Groups of structurally identical code, those spanning several files
+    /// first, then those with the most duplicated lines.
+    pub groups: Vec<Group>,
+    pub namesakes: Vec<Namesakes>,
+}
+
+impl Found {
+    /// Adds the fixes that changed some copies and not the others, and moves
+    /// the groups they missed copies of first, as a fix that missed a copy may
+    /// be a bug still in it. Copies that are identical now were changed alike
+    /// in the end, so they're left out.
+    pub fn add_history(&mut self, root: &Path) -> io::Result<()> {
+        let groups = self.groups.iter_mut().filter(|g| !g.differences.is_empty());
+        let namesakes = self
+            .namesakes
+            .iter_mut()
+            .filter(|n| n.versions.len() > 1 || !n.differences.is_empty());
+        let mut sets: Vec<(Vec<Location>, &mut Vec<PartialFix>)> = groups
+            .map(|g| (g.copies.clone(), &mut g.partial_fixes))
+            .chain(namesakes.map(|n| (n.versions.concat(), &mut n.partial_fixes)))
+            .collect();
+        let logs = drift::Logs::read(root, sets.iter().flat_map(|(copies, _)| copies))?;
+        for (copies, partial_fixes) in &mut sets {
+            **partial_fixes = logs.partial_fixes(copies);
+        }
+        self.groups.sort_by_key(|g| g.partial_fixes.is_empty());
+        self.namesakes.sort_by_key(|n| n.partial_fixes.is_empty());
+        Ok(())
+    }
+}
+
+pub fn find(root: &Path) -> io::Result<Found> {
     Ok(group(files::walk(root, files::Check::Dupes)?.filter_map(
         |path| {
             let source = fs::read(root.join(&path)).ok()?;
@@ -108,8 +148,8 @@ pub fn copies_by_fingerprint(
         .collect()
 }
 
-fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
-    let (found, leaves) = fingerprint(files);
+fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Found {
+    let (found, leaves, definitions) = fingerprint(files);
     let mut groups: Vec<Group> = found
         .into_values()
         .filter(|group| group.copies.len() > 1)
@@ -155,7 +195,10 @@ fn group(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Vec<Group> {
             .then_with(|| a.copies[0].path.cmp(&b.copies[0].path))
             .then(a.copies[0].lines.start().cmp(b.copies[0].lines.start()))
     });
-    groups
+    Found {
+        groups,
+        namesakes: namesakes::namesakes(definitions, &leaves),
+    }
 }
 
 fn differences(copies: &[Location], leaves: &HashMap<PathBuf, Leaves>) -> Vec<Vec<String>> {

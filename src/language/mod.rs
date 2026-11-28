@@ -81,6 +81,18 @@ pub trait Language: Sync {
         node.child_by_field_name("name")?.utf8_text(source).ok()
     }
 
+    /// The name of the module-private function `node` defines, if it defines
+    /// one. Modules each keep their own helpers like these, so ones sharing a
+    /// name across modules are often copies. Methods are left out, since a
+    /// trait or interface makes types share their names.
+    fn private_function<'t>(
+        &self,
+        _node: tree_sitter::Node<'t>,
+        _source: &'t [u8],
+    ) -> Option<&'t str> {
+        None
+    }
+
     /// Whether `node` opens a level of control flow nesting, like a branch,
     /// loop or closure passed inline. Only control flow counts, so markup and
     /// literals laid out over many lines don't.

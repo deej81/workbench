@@ -204,25 +204,42 @@ fn print_by_language(files: &[(PathBuf, files::Measures)]) {
 }
 
 fn print_dupes(root: &Path) -> ExitCode {
-    let groups = match dupes::find(root) {
-        Ok(groups) => groups,
+    let found = match dupes::find(root).and_then(|mut found| {
+        found.add_history(root)?;
+        Ok(found)
+    }) {
+        Ok(found) => found,
         Err(err) => {
             eprintln!("workbench: {err}");
             return ExitCode::FAILURE;
         }
     };
-    if groups.is_empty() {
+    if found.groups.is_empty() && found.namesakes.is_empty() {
         println!("No duplicated code found.");
         return ExitCode::SUCCESS;
     }
+    if !found.groups.is_empty() {
+        print_groups(&found.groups);
+    }
+    if !found.namesakes.is_empty() {
+        if !found.groups.is_empty() {
+            println!();
+        }
+        print_namesakes(&found.namesakes);
+    }
+    println!();
+    println!("{}", dupes::SCOPE);
+    ExitCode::SUCCESS
+}
 
+fn print_groups(groups: &[dupes::Group]) {
     let total: usize = groups.iter().map(dupes::Group::duplicated_lines).sum();
     println!(
         "Duplicated code ({} groups, {} duplicated lines)",
         groups.len(),
         total
     );
-    for group in &groups {
+    for group in groups {
         println!();
         println!(
             "  {} duplicated lines ({} lines × {} copies)",
@@ -239,9 +256,41 @@ fn print_dupes(root: &Path) -> ExitCode {
             );
         }
         println!("    {}", dupes::describe_differences(&group.differences));
+        if let Some(line) = dupes::describe_partial_fixes(&group.partial_fixes) {
+            println!("    {line}");
+        }
     }
+}
 
-    ExitCode::SUCCESS
+fn print_namesakes(namesakes: &[dupes::Namesakes]) {
+    println!(
+        "Private functions with the same name in several files ({})",
+        namesakes.len()
+    );
+    for namesake in namesakes {
+        println!();
+        println!("  {}", namesake.name);
+        for (version, copies) in namesake.versions.iter().enumerate() {
+            // Numbered only when there's more than one, to tell them apart.
+            let label = if namesake.versions.len() > 1 {
+                format!("{} ", version + 1)
+            } else {
+                String::new()
+            };
+            for copy in copies {
+                println!(
+                    "    {label}{}:{}-{}",
+                    copy.path.display(),
+                    copy.lines.start(),
+                    copy.lines.end()
+                );
+            }
+        }
+        println!("    {}", namesake.describe());
+        if let Some(line) = dupes::describe_partial_fixes(&namesake.partial_fixes) {
+            println!("    {line}");
+        }
+    }
 }
 
 fn print_layout(root: &Path) -> ExitCode {

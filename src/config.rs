@@ -21,6 +21,11 @@ pub const DUPES_LITERAL_PERCENT: usize = 50;
 /// this, and copied logic well over it. 0 turns it off.
 pub const DUPES_DRIFT_PERCENT: usize = 55;
 
+/// How much of their names and values private functions sharing a name must
+/// have in common to be reported as copies of one function. Below it they're
+/// unrelated helpers that happen to share a generic name like `decode`.
+pub const NAMESAKES_ALIKE_PERCENT: usize = 50;
+
 /// The config file `workbench init` writes, which also holds the defaults for
 /// sections a repo's own file leaves out.
 pub const DEFAULT_FILE: &str = include_str!("default_config.toml");

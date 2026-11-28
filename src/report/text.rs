@@ -5,7 +5,7 @@ use super::{
     format_score, format_value, scores, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS,
     TOP_FINDINGS,
 };
-use crate::dupes::{self, Group};
+use crate::dupes::{self, Group, Namesakes};
 use crate::layout;
 use crate::stats::Summary;
 
@@ -43,6 +43,10 @@ pub fn report(report: &Report) -> String {
         report.groups.iter().take(TOP_FINDINGS),
         groups_cut,
     );
+    namesakes(&mut text, &report.namesakes);
+    if !report.groups.is_empty() || !report.namesakes.is_empty() {
+        let _ = writeln!(text, "\n{}", dupes::SCOPE);
+    }
     if report.layout.iter().any(layout::Group::has_findings) {
         text.push_str("\n### Layout: siblings laid out differently\n");
         layout(&mut text, &report.layout);
@@ -321,9 +325,56 @@ fn dupes<'a>(text: &mut String, groups: impl IntoIterator<Item = &'a Group>, cut
             "  {}",
             dupes::describe_differences(&group.differences)
         );
+        if let Some(line) = dupes::describe_partial_fixes(&group.partial_fixes) {
+            let _ = writeln!(text, "  {line}");
+        }
     }
     if let Some(cut) = cut {
         let _ = writeln!(text, "{cut}");
+    }
+}
+
+/// Each name's copies, with versions that differ in structure split by `|`.
+fn namesakes(text: &mut String, namesakes: &[Namesakes]) {
+    if namesakes.is_empty() {
+        return;
+    }
+    text.push_str(
+        "\n### Same name: private functions in several files, alike enough to be copies\n",
+    );
+    for namesake in namesakes.iter().take(TOP_FINDINGS) {
+        let mut shown = 0;
+        let mut versions: Vec<String> = Vec::new();
+        for copies in &namesake.versions {
+            let copies: Vec<String> = copies
+                .iter()
+                .take(MAX_FILES_PER_GROUP - shown)
+                .map(|copy| {
+                    let (start, end) = (copy.lines.start(), copy.lines.end());
+                    format!("{}:{start}-{end}", copy.path.display())
+                })
+                .collect();
+            shown += copies.len();
+            if !copies.is_empty() {
+                versions.push(copies.join(", "));
+            }
+        }
+        let mut line = versions.join(" | ");
+        if namesake.copies() > shown {
+            let _ = write!(line, ", +{} more", namesake.copies() - shown);
+        }
+        let _ = writeln!(text, "- {}: {line}", namesake.name);
+        let _ = writeln!(text, "  {}", namesake.describe());
+        if let Some(line) = dupes::describe_partial_fixes(&namesake.partial_fixes) {
+            let _ = writeln!(text, "  {line}");
+        }
+    }
+    if namesakes.len() > TOP_FINDINGS {
+        let _ = writeln!(
+            text,
+            "{TOP_FINDINGS} of {} names; workbench dupes lists all",
+            namesakes.len()
+        );
     }
 }
 

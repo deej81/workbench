@@ -47,6 +47,14 @@ impl Language for TypeScript {
         javascript::function_name(node, source)
     }
 
+    fn private_function<'t>(
+        &self,
+        node: tree_sitter::Node<'t>,
+        source: &'t [u8],
+    ) -> Option<&'t str> {
+        javascript::private_function(node, source)
+    }
+
     fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
         javascript::opens_nesting(node)
     }

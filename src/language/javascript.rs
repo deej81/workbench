@@ -38,6 +38,23 @@ pub fn function_name<'t>(node: tree_sitter::Node<'t>, source: &'t [u8]) -> Optio
     name.utf8_text(source).ok()
 }
 
+// One declared at the top of a module and not exported, like `function parse`
+// or `const parse = () => …`.
+pub fn private_function<'t>(node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
+    let declaration = match node.kind() {
+        "function_declaration" | "generator_function_declaration" => node,
+        "arrow_function" | "function_expression" => node
+            .parent()
+            .filter(|p| p.kind() == "variable_declarator")?
+            .parent()?,
+        _ => return None,
+    };
+    if declaration.parent()?.kind() != "program" {
+        return None;
+    }
+    function_name(node, source)
+}
+
 // An `else if` continues its chain rather than nesting in it.
 pub fn opens_nesting(node: tree_sitter::Node) -> bool {
     // Finding a parent walks down from the root, so only kinds that need it do.
@@ -84,6 +101,14 @@ impl Language for JavaScript {
 
     fn function_name<'t>(&self, node: tree_sitter::Node<'t>, source: &'t [u8]) -> Option<&'t str> {
         function_name(node, source)
+    }
+
+    fn private_function<'t>(
+        &self,
+        node: tree_sitter::Node<'t>,
+        source: &'t [u8],
+    ) -> Option<&'t str> {
+        private_function(node, source)
     }
 
     fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {

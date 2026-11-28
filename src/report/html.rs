@@ -10,7 +10,7 @@ use super::{
     SHOWN_PLUGIN_ERRORS,
 };
 use crate::config;
-use crate::dupes::Group;
+use crate::dupes::{self, Group, Location, Namesakes, PartialFix};
 use crate::files::Measures;
 use crate::health::Health;
 use crate::history::{Commit, Version};
@@ -265,17 +265,73 @@ fn hotspots_panel(hotspots: &[&Hotspot], config: config::Hotspots, links: &Links
 }
 
 fn duplication_panel(report: &Report, links: &Links) -> String {
-    if report.groups.is_empty() {
+    if report.groups.is_empty() && report.namesakes.is_empty() {
         return "<p class=\"meta\">No duplicated code found.</p>\n".to_string();
     }
-    let mut html = dupes_table(report, report.groups.iter().take(SHOWN_FINDINGS), links);
-    html.push_str(&shown_of(report.groups.len(), "groups"));
-    let _ = writeln!(
-        html,
-        "<p class=\"meta\">{} duplicated lines in all.</p>",
-        report.duplicated_lines()
-    );
+    let mut html = String::new();
+    if !report.groups.is_empty() {
+        html.push_str(&dupes_table(
+            report,
+            report.groups.iter().take(SHOWN_FINDINGS),
+            links,
+        ));
+        html.push_str(&shown_of(report.groups.len(), "groups"));
+        let _ = writeln!(
+            html,
+            "<p class=\"meta\">{} duplicated lines in all.</p>",
+            report.duplicated_lines()
+        );
+    }
+    if !report.namesakes.is_empty() {
+        html.push_str(&namesakes_table(&report.namesakes, links));
+        html.push_str(&shown_of(report.namesakes.len(), "names"));
+    }
+    let _ = writeln!(html, "<p class=\"meta\">{}</p>", escape(dupes::SCOPE));
     html
+}
+
+fn namesakes_table(namesakes: &[Namesakes], links: &Links) -> String {
+    let mut html = String::from(
+        "<h3>Same name</h3>\n<p class=\"meta\">Private functions in several files, alike enough to be copies.</p>\n<table>\n<tr><th>Name</th><th>Copies</th></tr>\n",
+    );
+    for namesake in namesakes.iter().take(SHOWN_FINDINGS) {
+        let versions: Vec<String> = namesake
+            .versions
+            .iter()
+            .map(|copies| copy_links(copies, links).join("<br>"))
+            .collect();
+        let _ = writeln!(
+            html,
+            "<tr><td><code>{}</code></td><td>{}<p class=\"meta\">{}</p>{}</td></tr>",
+            escape(&namesake.name),
+            versions.join("<hr>"),
+            escape(&namesake.describe()),
+            fix_line(&namesake.partial_fixes)
+        );
+    }
+    html.push_str("</table>\n");
+    html
+}
+
+fn copy_links(copies: &[Location], links: &Links) -> Vec<String> {
+    copies
+        .iter()
+        .map(|copy| {
+            let text = format!(
+                "{}:{}-{}",
+                escape(&copy.path.to_string_lossy()),
+                copy.lines.start(),
+                copy.lines.end()
+            );
+            links.file(&copy.path, &text)
+        })
+        .collect()
+}
+
+fn fix_line(partial_fixes: &[PartialFix]) -> String {
+    dupes::describe_partial_fixes(partial_fixes)
+        .map(|line| format!("<p class=\"meta\">{}</p>", escape(&line)))
+        .unwrap_or_default()
 }
 
 /// Says how many of `total` a capped table left out, if any.
@@ -560,22 +616,11 @@ fn dupes_table<'a>(
         "<tr><th>Copies</th><th class=\"num\">Lines</th><th class=\"num\">Duplicated</th></tr>\n",
     );
     for group in groups {
-        let copies: Vec<String> = group
-            .copies
-            .iter()
-            .map(|copy| {
-                let text = format!(
-                    "{}:{}-{}",
-                    escape(&copy.path.to_string_lossy()),
-                    copy.lines.start(),
-                    copy.lines.end()
-                );
-                links.file(&copy.path, &text)
-            })
-            .collect();
+        let copies = copy_links(&group.copies, links);
+        let fix = fix_line(&group.partial_fixes);
         let _ = writeln!(
             html,
-            "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+            "<tr><td>{}{fix}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
             copies.join("<br>"),
             group.lines(),
             group.duplicated_lines()

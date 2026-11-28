@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::config::{self, Measure};
-use crate::dupes::{self, Group};
+use crate::dupes::{self, Group, Namesakes};
 use crate::files::{self, Measures};
 use crate::health::{Health, PluginError, Values, BEST_SCORE};
 use crate::history::{self, Commit, History, Version};
@@ -100,6 +100,7 @@ pub struct Report {
     /// window, most first.
     pub getting_better: Vec<Trend>,
     pub groups: Vec<Group>,
+    pub namesakes: Vec<Namesakes>,
     pub layout: Vec<layout::Group>,
     measures: BTreeMap<String, Measure>,
     /// Commits in the window that changed each file, since any rewrite.
@@ -222,7 +223,9 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let (getting_worse, getting_better) = trends(&versions, first_in_window, &measures);
     // Duplicates and layout come from the working tree rather than HEAD,
     // because they reuse the same walks as `workbench dupes` and `layout`.
-    let groups = dupes::find(root)?;
+    let mut found = dupes::find(root)?;
+    found.add_history(root)?;
+    let dupes::Found { groups, namesakes } = found;
     let layout = layout::find(root)?;
     let uncommitted = uncommitted(root, &groups, &versions);
     let snippets = snippets(root, &groups);
@@ -240,6 +243,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         getting_worse,
         getting_better,
         groups,
+        namesakes,
         layout,
         measures,
         changes,

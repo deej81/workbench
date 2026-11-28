@@ -31,6 +31,7 @@ pub fn introduced_dupes(root: &Path, base: &str) -> io::Result<Vec<Dupe>> {
     let changed = changed_lines(root, base)?;
     let at_base = dupes::copies_by_fingerprint(base_files(root, base)?.into_iter());
     Ok(dupes::find(root)?
+        .groups
         .into_iter()
         .filter(|group| {
             group.copies.len() > at_base.get(&group.fingerprint).copied().unwrap_or(0)

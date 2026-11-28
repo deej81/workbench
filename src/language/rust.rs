@@ -45,6 +45,36 @@ impl Language for Rust {
         matches!(node.kind(), "function_item" | "closure_expression")
     }
 
+    // Free functions only: those in an impl or trait are methods, and those
+    // nested in a function belong to it. Each binary has its own `main`.
+    fn private_function<'t>(
+        &self,
+        node: tree_sitter::Node<'t>,
+        source: &'t [u8],
+    ) -> Option<&'t str> {
+        if node.kind() != "function_item" {
+            return None;
+        }
+        let mut cursor = node.walk();
+        if node
+            .children(&mut cursor)
+            .any(|c| c.kind() == "visibility_modifier")
+        {
+            return None;
+        }
+        let parent = node.parent()?;
+        let in_module = match parent.kind() {
+            "source_file" => true,
+            "declaration_list" => parent.parent()?.kind() == "mod_item",
+            _ => false,
+        };
+        if !in_module {
+            return None;
+        }
+        self.function_name(node, source)
+            .filter(|&name| name != "main")
+    }
+
     // An `else if` continues its chain rather than nesting in it.
     fn opens_nesting(&self, node: tree_sitter::Node, _source: &[u8]) -> bool {
         // Finding a parent walks down from the root, so only kinds that need it do.

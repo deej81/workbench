@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use tree_sitter::{Node, Parser};
 
+use super::namesakes::Definition;
 use super::sql::is_sql;
 use super::values::{key_and_value, Values};
 use super::{Group, Leaves, Location};
@@ -23,12 +24,18 @@ const MIN_TOKENS: usize = 50;
 // field or two alone, below 20, is too common to be worth sharing.
 const FILTER_MIN_TOKENS: usize = 20;
 
-/// Copies by hash, and the names and values in each file.
-type Fingerprints = (HashMap<u64, Group>, HashMap<PathBuf, Leaves>);
+/// Copies by hash, the names and values in each file, and its private
+/// functions.
+type Fingerprints = (
+    HashMap<u64, Group>,
+    HashMap<PathBuf, Leaves>,
+    Vec<Definition>,
+);
 
 pub(super) fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Fingerprints {
     let mut found: HashMap<u64, Group> = HashMap::new();
     let mut leaves = HashMap::new();
+    let mut definitions = Vec::new();
     let mut parser = Parser::new();
     for (path, source) in files {
         let Some(lang) = language::for_path(&path) else {
@@ -48,6 +55,7 @@ pub(super) fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Fi
             source: &source,
             path: &path,
             found: &mut found,
+            definitions: &mut definitions,
             params: Vec::new(),
             contracts: 0,
             leaves: Vec::new(),
@@ -57,7 +65,7 @@ pub(super) fn fingerprint(files: impl Iterator<Item = (PathBuf, Vec<u8>)>) -> Fi
         let shown = fingerprinter.leaves;
         leaves.insert(path, Leaves { source, shown });
     }
-    (found, leaves)
+    (found, leaves, definitions)
 }
 
 struct Fingerprinter<'a> {
@@ -65,6 +73,7 @@ struct Fingerprinter<'a> {
     source: &'a [u8],
     path: &'a Path,
     found: &'a mut HashMap<u64, Group>,
+    definitions: &'a mut Vec<Definition>,
     /// Parameters of the functions being visited, so calls passing them
     /// straight through can be recognised.
     params: Vec<&'a str>,
@@ -328,8 +337,15 @@ impl<'a> Fingerprinter<'a> {
             return Shape::leaf(node, text, hashers, false);
         }
         let shape = self.visit_interior(node, text, hashers);
-        if worth_reporting(MIN_TOKENS, shape.tokens, shape.inert_tokens) {
+        let reported = worth_reporting(MIN_TOKENS, shape.tokens, shape.inert_tokens);
+        if reported {
             self.record(shape.copy_hash(), shape.nodes, node, node);
+        }
+        // Clauses are defined as a whole, once their run ends.
+        if let Some(name) = self.lang.private_function(node, self.source) {
+            if self.lang.clause(node, self.source).is_none() {
+                self.define(name, shape.copy_hash(), reported, node, node);
+            }
         }
         shape
     }
@@ -517,12 +533,33 @@ impl<'a> Fingerprinter<'a> {
 
     /// Records a copy running from `first` to `last`.
     fn record(&mut self, hash: u64, nodes: usize, first: Node, last: Node) {
-        let group = self.found.entry(hash).or_insert_with(|| Group {
-            copies: Vec::new(),
-            fingerprint: hash,
-            differences: Vec::new(),
-            nodes,
+        let copy = self.location(first, last);
+        self.found
+            .entry(hash)
+            .or_insert_with(|| Group {
+                copies: Vec::new(),
+                fingerprint: hash,
+                differences: Vec::new(),
+                partial_fixes: Vec::new(),
+                nodes,
+            })
+            .copies
+            .push(copy);
+    }
+
+    /// Records a private function running from `first` to `last`. `reported`
+    /// is whether it's big enough to be found as a copy.
+    fn define(&mut self, name: &str, hash: u64, reported: bool, first: Node, last: Node) {
+        let copy = self.location(first, last);
+        self.definitions.push(Definition {
+            name: name.to_string(),
+            copy,
+            hash,
+            reported,
         });
+    }
+
+    fn location(&self, first: Node, last: Node) -> Location {
         let end = last.end_position();
         // A node ending at column 0 ends with a newline, such as a whole
         // file, so its last line is the one before.
@@ -531,7 +568,7 @@ impl<'a> Fingerprinter<'a> {
         } else {
             end.row + 1
         };
-        group.copies.push(Location {
+        Location {
             path: self.path.to_path_buf(),
             lines: first.start_position().row + 1..=last_line,
             bytes: first.start_byte()..last.end_byte(),
@@ -541,7 +578,7 @@ impl<'a> Fingerprinter<'a> {
                 ..self
                     .leaf_starts
                     .partition_point(|&start| start < last.end_byte()),
-        });
+        }
     }
 
     /// Adds `clause` to the run of clauses it continues, or starts a new run,
@@ -620,8 +657,13 @@ impl<'a> Fingerprinter<'a> {
     }
 
     fn record_clauses(&mut self, run: Clauses) {
-        if run.count > 1 && worth_reporting(MIN_TOKENS, run.tokens, run.inert_tokens) {
+        // A lone clause is found as a copy by itself, just the same.
+        let reported = worth_reporting(MIN_TOKENS, run.tokens, run.inert_tokens);
+        if run.count > 1 && reported {
             self.record(run.hasher.finish(), run.nodes, run.first, run.last);
+        }
+        if self.lang.private_function(run.first, self.source).is_some() {
+            self.define(run.name, run.hasher.finish(), reported, run.first, run.last);
         }
     }
 

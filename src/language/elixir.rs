@@ -109,6 +109,18 @@ impl Language for Elixir {
         Some(self.clause(node, source)?.0)
     }
 
+    fn private_function<'t>(
+        &self,
+        node: tree_sitter::Node<'t>,
+        source: &'t [u8],
+    ) -> Option<&'t str> {
+        let definition = node.child_by_field_name("target")?.utf8_text(source).ok()?;
+        if !matches!(definition, "defp" | "defmacrop") {
+            return None;
+        }
+        Some(self.clause(node, source)?.0)
+    }
+
     fn opens_nesting(&self, node: tree_sitter::Node, source: &[u8]) -> bool {
         match node.kind() {
             "call" => node

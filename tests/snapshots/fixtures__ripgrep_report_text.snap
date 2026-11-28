@@ -87,6 +87,9 @@ score             9.3 → 9.3
 5 of 9 files getting worse
 
 ### Duplicated code: lines × copies
+- 4 × 2: crates/ignore/src/walk.rs:331-334,344-347
+  differs in: ty / md, ent.file_type / ent.metadata
+  fix missed copies: d65966e "ignore: fix performance regression on Windows" didn't change crates/ignore/src/walk.rs:331
 - 18 × 2: crates/printer/src/standard.rs:606-623, crates/printer/src/summary.rs:460-477
   differs in: Standard / Summary
 - 11 × 2: crates/printer/src/json.rs:661-671, crates/printer/src/standard.rs:725-735
@@ -95,6 +98,6 @@ score             9.3 → 9.3
   identical
 - 9 × 2: crates/printer/src/standard.rs:866-874, crates/printer/src/summary.rs:725-733
   differs in: self.standard / self.summary
-- 8 × 2: crates/core/flags/doc/help.rs:132-139, crates/core/flags/doc/man.rs:50-57
-  differs in: r" -{name}" / r"\fB\-{name}\fP", r" {var}" / r" \fI{var}\fP"
 5 of 48 groups, 563 duplicated lines; workbench dupes lists all
+
+Only copies with the same structure, or private functions sharing a name, are found. Copies rewritten in another shape, and short expressions repeated across files, aren't.

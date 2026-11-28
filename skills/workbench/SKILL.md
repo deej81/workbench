@@ -52,16 +52,23 @@ Run `workbench report --text`. Under Metrics it gives how file length, complexit
 
 - **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × points lost from their health score, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that cost it points. Files that are hard to work with and keep changing are where refactoring pays off most.
 - **Getting worse:** the same kinds of files, whose score fell by 0.5 or more over those 90 days, with the readings that moved it.
-- **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. The report shows only the top groups; `workbench dupes` lists all of them.
+- **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. Where a commit whose message says "fix" changed some copies after all of them existed and not the others, a `fix missed copies` line names it and the copies it didn't change, and those groups come first of all. The report shows only the top groups; `workbench dupes` lists all of them.
+- **Same name:** private functions with the same name in several files whose code is alike enough to be copies, even when they're too short to be duplicated code. Versions that differ in structure are split by `|`, and those come first, since copies of one function that no longer match are where a rule or fix reached some places and not others. `identical` and `differs in` work as for duplicated code.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
+
+The duplicate findings end by saying what they can't find. The report's lists are where to start, not everything there is: copies written in different shapes, and short expressions repeated across files, are still worth looking for once you've read the findings.
 
 The report is a list of things to look at, not a to-do list. Sort each finding into signal or noise before acting on it. As with `check`, leave the noise and tell the user why.
 
 ### Duplicates
 
-Read the `differs in` line first. It names what differs between the copies, often enough to rule a match out without opening both files. `identical` copies in different modules are the strongest candidates.
+A `fix missed copies` line is the strongest lead: run `git show` on the commit and check whether the copies it didn't change need the same fix. A fix to one copy's own values, like a translation, needn't reach the others.
+
+Read the `differs in` line next. It names what differs between the copies, often enough to rule a match out without opening both files. `identical` copies in different modules are the strongest candidates.
 
 The key test is accidental drift: if one copy changed and the others didn't, would something break? If a fix or a rule change in one copy must reach the others, the duplication matters, wherever the copies sit. If the copies can safely diverge, leave them.
+
+For a name with several versions, compare what each one checks or handles. A version doing less than the others, like one missing a case or a check, is the likely copy that was left behind.
 
 Other signs a group is worth refactoring: the copies sit in different modules, and a shared function would have a name that means something in this domain.
 
@@ -94,5 +101,5 @@ When the user wants to track a pattern, like uses of an API being phased out, ad
 
 ## Limits
 
-- Duplicate detection covers Rust, TypeScript, JavaScript and Elixir. It finds copies with renamed identifiers and literals, not code that was rewritten with a different structure.
+- Duplicate detection covers Rust, TypeScript, JavaScript and Elixir. It finds copies with renamed identifiers and literals, and private functions sharing a name, not code that was rewritten with a different structure under another name.
 - Complexity is total indentation, a language-neutral stand-in until code is parsed per language. It grows with length as well as nesting.
