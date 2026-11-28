@@ -1,0 +1,22 @@
+# Tool findings someone has looked at and judged fine, committed so everyone
+# shares them. `workbench review <id> --reason "..."` adds one. Each is left
+# out of what workbench reports until the code it's about changes, and then
+# it's reported again with its reason.
+
+[[reviewed]]
+tool = "coupling"
+files = ["Cargo.toml", "src/main.rs"]
+state = "f369cb89fc627e66"
+reason = "A new feature adds its crate to Cargo.toml and its module or command to main.rs; they hold different concerns that grow together."
+
+[[reviewed]]
+tool = "coupling"
+files = ["src/check/print.rs", "src/main.rs"]
+state = "f369cb89fc627e66"
+reason = "A new command or tool adds its dispatch to main.rs and its output to check's printer; each holds its own concern."
+
+[[reviewed]]
+tool = "coupling"
+files = ["src/language/mod.rs", "src/main.rs"]
+state = "1a6562590ef19d10"
+reason = "A new feature is wired up in main.rs and adds the per-language hook it needs to the Language trait; they hold different concerns."
