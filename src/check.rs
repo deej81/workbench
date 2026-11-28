@@ -197,7 +197,7 @@ fn introduced_coupling(
 ) -> io::Result<Vec<coupling::Pair>> {
     let changed = changed_lines(root, &commit(root, base)?)?;
     let mut pairs = coupling::find(root)?;
-    pairs.retain(|pair| pair.paths.iter().any(|path| changed.contains_key(path)));
+    pairs.retain(|pair| pair.files().any(|path| changed.contains_key(path)));
     coupling::drop_reviewed(&mut pairs, reviewed);
     Ok(pairs)
 }

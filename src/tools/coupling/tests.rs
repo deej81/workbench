@@ -46,10 +46,7 @@ fn files_in_one_directory_are_left_out() {
     let commits = vec![commit(&["src/billing.rs", "src/invoice.rs", "README.md"]); 5];
     assert_eq!(
         found(&commits),
-        [
-            ("README.md".into(), "src/billing.rs".into(), 5, 100),
-            ("README.md".into(), "src/invoice.rs".into(), 5, 100),
-        ]
+        [("README.md".into(), "src/".into(), 5, 100)]
     );
 }
 
@@ -95,4 +92,62 @@ fn a_review_lapses_when_coupling_moves_to_another_quarter() {
     // 100% and 90%, then 71%.
     assert_eq!(state(10, 0), state(10, 1));
     assert_ne!(state(10, 0), state(10, 4));
+}
+
+#[test]
+fn files_of_one_directory_coupled_with_a_file_add_up_to_a_group() {
+    let mut commits = vec![commit(&["src/files.rs", "src/language/rust.rs"]); 3];
+    commits.extend(vec![commit(&["src/files.rs", "src/language/elixir.rs"]); 3]);
+    commits.extend(vec![commit(&["src/files.rs"]); 2]);
+    commits.extend(vec![commit(&["src/language/rust.rs"]); 2]);
+    assert_eq!(
+        found(&commits),
+        [("src/files.rs".into(), "src/language/".into(), 6, 75)]
+    );
+    let group = &pairs(&commits)[0];
+    assert_eq!(group.changes, [8, 8]);
+    assert_eq!(
+        group.siblings,
+        [
+            (PathBuf::from("src/language/elixir.rs"), 3),
+            (PathBuf::from("src/language/rust.rs"), 3),
+        ]
+    );
+}
+
+#[test]
+fn one_file_of_a_directory_stays_a_pair() {
+    let mut commits = vec![commit(&["src/files.rs", "src/language/rust.rs"]); 5];
+    commits.push(commit(&["src/files.rs", "src/language/elixir.rs"]));
+    assert_eq!(
+        found(&commits),
+        [("src/files.rs".into(), "src/language/rust.rs".into(), 5, 100)]
+    );
+}
+
+#[test]
+fn a_pair_within_a_group_is_left_to_the_group() {
+    let mut commits = vec![commit(&["src/files.rs", "src/language/rust.rs"]); 5];
+    commits.extend(vec![commit(&["src/files.rs", "src/language/elixir.rs"]); 3]);
+    assert_eq!(
+        found(&commits),
+        [("src/files.rs".into(), "src/language/".into(), 8, 100)]
+    );
+}
+
+#[test]
+fn a_group_is_reviewed_by_its_file_and_directory_until_coupling_moves() {
+    let review = |rust: usize, apart: usize| {
+        let mut commits = vec![commit(&["src/files.rs", "src/language/rust.rs"]); rust];
+        commits.extend(vec![commit(&["src/files.rs", "src/language/elixir.rs"]); 3]);
+        commits.extend(vec![commit(&["src/language/rust.rs"]); apart]);
+        commits.extend(vec![commit(&["src/language/elixir.rs"]); apart]);
+        commits.extend(vec![commit(&["src/files.rs"]); apart]);
+        pairs(&commits).remove(0).review
+    };
+    assert!(review(3, 0).key.contains_key("directory"));
+    assert_eq!(review(3, 0).key, review(5, 0).key);
+    assert_eq!(review(3, 0).state, review(5, 0).state);
+    // 100%, then 75%.
+    assert_ne!(review(3, 0).state, review(3, 2).state);
 }

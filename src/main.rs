@@ -274,7 +274,7 @@ fn print_coupling(root: &Path) -> ExitCode {
     };
     if pairs.is_empty() {
         println!(
-            "No files in different directories changed together in {} or more commits in the last {days} days.",
+            "No files apart changed together in {} or more commits in the last {days} days.",
             coupling::MIN_SHARED_COMMITS
         );
         return ExitCode::SUCCESS;

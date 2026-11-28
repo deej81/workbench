@@ -137,24 +137,29 @@ pub(super) fn coupling_panel(report: &Report, links: &Links) -> String {
     let days = report.hotspot_config.window_days;
     if report.coupling.is_empty() {
         return format!(
-            "<p class=\"meta\">No files in different directories changed together in {MIN_SHARED_COMMITS} or more commits in the last {days} days.</p>\n"
+            "<p class=\"meta\">No files apart changed together in {MIN_SHARED_COMMITS} or more commits in the last {days} days.</p>\n"
         );
     }
     let mut html = format!(
-        "<h3>Files apart that changed together (last {days} days)</h3>\n<p class=\"meta\">Coupling is the share of the less-changed file's commits that changed the other too.</p>\n<table>\n"
+        "<h3>Files apart that changed together (last {days} days)</h3>\n<p class=\"meta\">Coupling is the share of the less-changed side's commits that changed the other too. A directory stands for the files listed with it, each with its commits together.</p>\n<table>\n"
     );
-    html.push_str("<tr><th>File (commits)</th><th>File (commits)</th><th class=\"num\">Together</th><th class=\"num\">Coupling</th></tr>\n");
+    html.push_str("<tr><th>File (commits)</th><th>File or directory (commits)</th><th class=\"num\">Together</th><th class=\"num\">Coupling</th></tr>\n");
     for pair in report.coupling.iter().take(SHOWN_FINDINGS) {
-        let file = |i: usize| {
+        let place = |i: usize, siblings: &str| {
             let path = &pair.paths[i];
             let name = escape(&path.to_string_lossy());
-            format!("{} ({})", links.file(path, &name), pair.changes[i])
+            format!(
+                "{} ({}{siblings})",
+                links.file(path, &name),
+                pair.changes[i]
+            )
         };
-        let _ = writeln!(
+        let _ =
+            writeln!(
             html,
             "<tr><td>{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}%</td></tr>",
-            file(0),
-            file(1),
+            place(0, ""),
+            place(1, &pair.siblings_shown(|path, name| links.file(path, &escape(name)))),
             pair.shared,
             pair.percent()
         );

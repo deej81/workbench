@@ -23,6 +23,7 @@ reason = "A new feature is wired up in main.rs and adds the per-language hook it
 
 [[reviewed]]
 tool = "coupling"
-files = ["src/files.rs", "src/language/javascript.rs"]
+directory = "src/language/"
+file = "src/files.rs"
 state = "1a6562590ef19d10"
 reason = "Function measurement, which needs each language's hooks, moved from files.rs to measures/built_in.rs in 5bae08a; files.rs now only walks the tree, so this coupling is history."

@@ -29,8 +29,7 @@ fn change(dir: &Path, files: &[&str]) {
     commit_all(dir);
 }
 
-/// `src/billing.rs` and `web/invoice.ts` changed together five times, and
-/// `src/orders.rs` alongside `src/billing.rs`.
+/// `src/billing.rs` and `src/orders.rs` changed with `web/invoice.ts` five times.
 fn coupled(name: &str, config: &str) -> PathBuf {
     let dir = repo(name);
     fs::create_dir_all(dir.join(".workbench")).unwrap();
@@ -43,7 +42,7 @@ fn coupled(name: &str, config: &str) -> PathBuf {
 
 const FOUND: &str = "\
 Files apart that changed together in the last 90 days
-(commits together, and their share of the less-changed file's)
+(commits together, and their share of the less-changed side's; a directory stands for the files listed with it, each with its commits together)
 ";
 
 #[test]
@@ -52,14 +51,13 @@ fn lists_files_apart_that_change_together() {
     let out = workbench(&dir, &["coupling"]);
     let lines: Vec<&str> = out.lines().skip(2).collect();
     assert!(out.starts_with(FOUND), "{out}");
-    assert_eq!(lines.len(), 2, "{out}");
+    assert_eq!(lines.len(), 1, "{out}");
     assert!(
         lines[0].starts_with(
-            "- src/billing.rs (5 commits) and web/invoice.ts (5): 5 together, 100%  coupling-"
+            "- web/invoice.ts (5 commits) and src/ (5; billing.rs 5, orders.rs 5): 5 together, 100%  coupling-"
         ),
         "{out}"
     );
-    assert!(lines[1].starts_with("- src/orders.rs"), "{out}");
 }
 
 #[test]
@@ -72,7 +70,7 @@ fn ignored_paths_are_left_out() {
         let dir = coupled("coupling-ignored", config);
         assert_eq!(
             workbench(&dir, &["coupling"]),
-            "No files in different directories changed together in 5 or more commits in the last 90 days.\n",
+            "No files apart changed together in 5 or more commits in the last 90 days.\n",
             "{config}"
         );
     }
@@ -97,6 +95,36 @@ fn a_reviewed_pair_is_left_out_until_its_coupling_moves() {
         workbench(&dir, &["coupling"]),
         format!(
             "{FOUND}- src/billing.rs (6 commits) and web/invoice.ts (6): 5 together, 83%  {id}\n  previously reviewed: \"Invoices show billing.\", since changed\n"
+        )
+    );
+}
+
+#[test]
+fn a_file_coupled_with_files_of_a_directory_is_listed_and_reviewed_with_it() {
+    let dir = repo("coupling-group");
+    for _ in 0..3 {
+        change(&dir, &["src/billing.rs", "web/invoice.ts"]);
+        change(&dir, &["src/billing.rs", "web/receipt.ts"]);
+    }
+    let out = workbench(&dir, &["coupling"]);
+    assert!(
+        out.starts_with(&format!(
+            "{FOUND}- src/billing.rs (6 commits) and web/ (6; invoice.ts 3, receipt.ts 3): 6 together, 100%  coupling-"
+        )),
+        "{out}"
+    );
+    let id = out.split_whitespace().last().unwrap();
+    workbench(&dir, &["review", id, "--reason", "Bills show billing."]);
+    assert!(workbench(&dir, &["coupling"]).starts_with("No files"));
+
+    // 6 of 7 is 85%, nearer 75% than 100%.
+    for files in [["src/billing.rs"], ["web/invoice.ts"], ["web/receipt.ts"]] {
+        change(&dir, &files);
+    }
+    assert_eq!(
+        workbench(&dir, &["coupling"]),
+        format!(
+            "{FOUND}- src/billing.rs (7 commits) and web/ (8; invoice.ts 3, receipt.ts 3): 6 together, 85%  {id}\n  previously reviewed: \"Bills show billing.\", since changed\n"
         )
     );
 }
@@ -127,7 +155,7 @@ fn check_lists_coupling_of_the_files_it_touches_once_turned_on() {
 fn validate_warns_of_coupling_and_of_reviews_matching_none() {
     let dir = coupled("coupling-validate", "[tools.coupling]\ncheck = true\n");
     let out = workbench(&dir, &["validate", "--warn"]);
-    assert!(out.starts_with("0 failures, 2 warnings\n"), "{out}");
+    assert!(out.starts_with("0 failures, 1 warning\n"), "{out}");
     assert!(out.contains("\nWarning: possible coupling\n"), "{out}");
 
     let id = out

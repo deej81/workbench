@@ -16,7 +16,7 @@ const MAX_FILES_PER_GROUP: usize = 5;
 // Enough to see which way a file is going; the HTML report charts them all.
 const TREND_SCORES: usize = 8;
 /// What the numbers in each line `coupling` writes are.
-pub const COUPLING_KEY: &str = "(commits together, and their share of the less-changed file's)";
+pub const COUPLING_KEY: &str = "(commits together, and their share of the less-changed side's; a directory stands for the files listed with it, each with its commits together)";
 
 /// The report as compact plain text, for agents to read in few tokens.
 pub fn report(report: &Report) -> String {
@@ -220,17 +220,18 @@ fn coupling_section(text: &mut String, report: &Report) {
     }
 }
 
-/// Each pair of files apart that keep changing together.
+/// Each pair of places apart that keep changing together.
 pub fn coupling(text: &mut String, pairs: &[coupling::Pair]) {
     for pair in pairs {
         let [a, b] = &pair.paths;
         let _ = writeln!(
             text,
-            "- {} ({} commits) and {} ({}): {} together, {}%  {}",
+            "- {} ({} commits) and {} ({}{}): {} together, {}%  {}",
             a.display(),
             pair.changes[0],
             b.display(),
             pair.changes[1],
+            pair.siblings_shown(|_, name| name.to_string()),
             pair.shared,
             pair.percent(),
             pair.review.id()

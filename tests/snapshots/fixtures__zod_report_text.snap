@@ -145,10 +145,10 @@ valibot, zod3, zod_mini (3 roles shared by all)
 - packages/treeshake/{}_simple_object.ts  missing for zod3, like packages/treeshake/valibot-simple-object.ts  layout-01fb
 
 ### Coupling: files apart that changed together in the last 90 days
-(commits together, and their share of the less-changed file's)
+(commits together, and their share of the less-changed side's; a directory stands for the files listed with it, each with its commits together)
 - packages/zod/jsr.json (17 commits) and packages/zod/src/v4/core/versions.ts (13): 13 together, 100%  coupling-7d82
-- packages/mini/jsr.json (9 commits) and packages/zod/jsr.json (17): 8 together, 88%  coupling-fbdf
-- packages/mini/jsr.json (9 commits) and packages/zod/src/v4/core/versions.ts (13): 8 together, 88%  coupling-f1fb
 - packages/zod/src/v4/classic/schemas.ts (15 commits) and packages/zod/src/v4/mini/schemas.ts (9): 8 together, 88%  coupling-778a
-- packages/mini/package.json (11 commits) and packages/zod/jsr.json (17): 8 together, 72%  coupling-ce2a
-5 of 10 pairs; workbench coupling lists all
+- packages/zod/src/v4/mini/schemas.ts (9 commits) and packages/zod/src/v4/core/ (55; schemas.ts 6, util.ts 5): 7 together, 77%  coupling-789c
+- packages/zod/src/v4/classic/schemas.ts (15 commits) and packages/zod/src/v4/core/ (55; util.ts 9, schemas.ts 8): 11 together, 73%  coupling-4c6d
+- packages/zod/jsr.json (17 commits) and packages/mini/ (12; jsr.json 8, package.json 8): 8 together, 66%  coupling-aa29
+5 of 6 pairs; workbench coupling lists all
