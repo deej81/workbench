@@ -4,6 +4,7 @@ use super::{causes, escape, shown_of, Links};
 use crate::config;
 use crate::report::scores::MIN_SCORE_CHANGE;
 use crate::report::{format_score, Hotspot, Report, SHOWN_FINDINGS};
+use crate::tools::coupling::MIN_SHARED_COMMITS;
 use crate::tools::layout;
 
 pub(super) fn hotspots_panel(
@@ -129,5 +130,36 @@ fn layout_table(group: &layout::Group, links: &Links) -> String {
         }
     }
     html.push_str("</table>\n");
+    html
+}
+
+pub(super) fn coupling_panel(report: &Report, links: &Links) -> String {
+    let days = report.hotspot_config.window_days;
+    if report.coupling.is_empty() {
+        return format!(
+            "<p class=\"meta\">No files in different directories changed together in {MIN_SHARED_COMMITS} or more commits in the last {days} days.</p>\n"
+        );
+    }
+    let mut html = format!(
+        "<h3>Files apart that changed together (last {days} days)</h3>\n<p class=\"meta\">Coupling is the share of the less-changed file's commits that changed the other too.</p>\n<table>\n"
+    );
+    html.push_str("<tr><th>File (commits)</th><th>File (commits)</th><th class=\"num\">Together</th><th class=\"num\">Coupling</th></tr>\n");
+    for pair in report.coupling.iter().take(SHOWN_FINDINGS) {
+        let file = |i: usize| {
+            let path = &pair.paths[i];
+            let name = escape(&path.to_string_lossy());
+            format!("{} ({})", links.file(path, &name), pair.changes[i])
+        };
+        let _ = writeln!(
+            html,
+            "<tr><td>{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}%</td></tr>",
+            file(0),
+            file(1),
+            pair.shared,
+            pair.percent()
+        );
+    }
+    html.push_str("</table>\n");
+    html.push_str(&shown_of(report.coupling.len(), "pairs"));
     html
 }

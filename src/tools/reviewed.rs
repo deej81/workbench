@@ -195,7 +195,7 @@ pub fn review(root: &Path, id: &str, reason: &str) -> io::Result<String> {
     let matches: Vec<&Review> = reviews.iter().filter(|r| r.id() == id).collect();
     let Some(first) = matches.first() else {
         return Err(io::Error::other(format!(
-            "no finding has the id {id}; dupes, layout, check and validate print each one's"
+            "no finding has the id {id}; dupes, layout, coupling, check and validate print each one's"
         )));
     };
     if matches

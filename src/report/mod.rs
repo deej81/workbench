@@ -10,6 +10,7 @@ use crate::measures::built_in::Measures;
 use crate::measures::history::{History, Version};
 use crate::measures::stats::Summary;
 use crate::measures::{Health, PluginError, BEST_SCORE};
+use crate::tools::coupling;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
 use crate::tools::reviewed::Reviewed;
@@ -106,6 +107,7 @@ pub struct Report {
     pub groups: Vec<Group>,
     pub namesakes: Vec<Namesakes>,
     pub layout: Vec<layout::Group>,
+    pub coupling: Vec<coupling::Pair>,
     measures: BTreeMap<String, Measure>,
     /// Commits in the window that changed each file, since any rewrite.
     changes: HashMap<PathBuf, usize>,
@@ -214,7 +216,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let hotspots = hotspots(head, &changes, &versions, hotspot_config, &measures);
     let first_in_window = commits.partition_point(|c| c.time < window_start);
     let (getting_worse, getting_better) = trends(&versions, first_in_window, &measures);
-    let (dupes::Found { groups, namesakes }, layout) = tool_findings(root)?;
+    let (dupes::Found { groups, namesakes }, layout, coupling) = tool_findings(root)?;
     let uncommitted = copies::uncommitted(root, &groups, &versions);
     let snippets = copies::snippets(root, &groups);
 
@@ -230,6 +232,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         groups,
         namesakes,
         layout,
+        coupling,
         measures,
         changes,
         versions,
@@ -238,17 +241,21 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     })
 }
 
-/// Duplicates and layout come from the working tree rather than HEAD, because
-/// they reuse the same walks as `workbench dupes` and `layout`, and leave out
-/// what's been reviewed as they do.
-fn tool_findings(root: &Path) -> io::Result<(dupes::Found, Vec<layout::Group>)> {
+type ToolFindings = (dupes::Found, Vec<layout::Group>, Vec<coupling::Pair>);
+
+/// Tool findings come from the working tree rather than HEAD, because they
+/// reuse the same walks as `workbench dupes`, `layout` and `coupling`, and
+/// leave out what's been reviewed as they do.
+fn tool_findings(root: &Path) -> io::Result<ToolFindings> {
     let reviewed = Reviewed::load(root)?;
     let mut found = dupes::find(root)?;
     found.drop_reviewed(root, &reviewed)?;
     found.add_history(root)?;
     let mut layout = layout::find(root)?;
     layout::drop_reviewed(&mut layout, &reviewed);
-    Ok((found, layout))
+    let mut coupling = coupling::find(root)?;
+    coupling::drop_reviewed(&mut coupling, &reviewed);
+    Ok((found, layout, coupling))
 }
 
 fn repo_name(root: &Path) -> String {

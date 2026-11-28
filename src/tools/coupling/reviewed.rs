@@ -1,0 +1,36 @@
+//! What a review of a coupling finding is about, and what lapses it.
+
+use super::Pair;
+use crate::tools::reviewed::{Field, Review, Reviewed};
+
+const TOOL: &str = "coupling";
+
+/// Coupling is reviewed to the nearest quarter. With a handful of commits
+/// each, one more commit moves it by a tenth or more, which shouldn't lapse a
+/// review, but going from half the time to nearly always should.
+const BUCKET_PERCENT: usize = 25;
+
+/// A pair is about its two files, and lapses when how coupled they are moves
+/// to another bucket.
+pub(super) fn add_review(pair: &mut Pair) {
+    let files = pair
+        .paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    let bucket = (pair.percent() + BUCKET_PERCENT / 2) / BUCKET_PERCENT * BUCKET_PERCENT;
+    pair.review = Review::new(
+        TOOL,
+        vec![("files", Field::Many(files))],
+        &bucket.to_string(),
+    );
+}
+
+pub fn reviews(pairs: &[Pair]) -> impl Iterator<Item = &Review> {
+    pairs.iter().map(|pair| &pair.review)
+}
+
+/// Leaves out what's been reviewed and hasn't changed since.
+pub fn drop_reviewed(pairs: &mut Vec<Pair>, reviewed: &Reviewed) {
+    pairs.retain_mut(|pair| reviewed.keep(&mut pair.review));
+}

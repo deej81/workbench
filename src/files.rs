@@ -29,6 +29,7 @@ pub enum Check {
     Measures,
     Dupes,
     Layout,
+    Coupling,
 }
 
 impl Check {
@@ -38,6 +39,7 @@ impl Check {
             Check::Measures => &["measures"],
             Check::Dupes => &["tools", "tools.dupes"],
             Check::Layout => &["tools", "tools.layout"],
+            Check::Coupling => &["tools", "tools.coupling"],
         }
     }
 }

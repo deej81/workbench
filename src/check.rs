@@ -9,6 +9,7 @@ use crate::files;
 use crate::git::{self, Blobs};
 use crate::language;
 use crate::measures::{by_name, Engine, Health, Values};
+use crate::tools::coupling;
 use crate::tools::dupes::{self, Location};
 use crate::tools::layout;
 use crate::tools::reviewed::{Record, Review, Reviewed};
@@ -26,6 +27,7 @@ pub struct Found {
     pub health: Vec<FileHealth>,
     pub dupes: Vec<Dupe>,
     pub layout: Vec<layout::Group>,
+    pub coupling: Vec<coupling::Pair>,
     pub stale: Vec<Record>,
 }
 
@@ -41,7 +43,7 @@ impl Found {
             .iter()
             .map(|group| group.gaps.len() + group.scattered.len())
             .sum();
-        self.count(Level::Warn) + self.dupes.len() + layout + self.stale.len()
+        self.count(Level::Warn) + self.dupes.len() + layout + self.coupling.len() + self.stale.len()
     }
 
     fn count(&self, level: Level) -> usize {
@@ -68,6 +70,11 @@ pub fn introduced(root: &Path, base: &str) -> io::Result<Found> {
         } else {
             Vec::new()
         },
+        coupling: if config::in_check(root, "coupling")? {
+            introduced_coupling(root, base, &reviewed)?
+        } else {
+            Vec::new()
+        },
         stale: Vec::new(),
     })
 }
@@ -79,6 +86,7 @@ pub fn current(root: &Path, lowest: Level) -> io::Result<Found> {
         health: over_limits(root, lowest)?,
         dupes: Vec::new(),
         layout: Vec::new(),
+        coupling: Vec::new(),
         stale: Vec::new(),
     };
     if lowest == Level::Warn {
@@ -118,6 +126,13 @@ fn current_tools(root: &Path, found: &mut Found) -> io::Result<()> {
         layout::drop_reviewed(&mut groups, &reviewed);
         groups.retain(layout::Group::has_findings);
         found.layout = groups;
+    }
+    if config::in_check(root, "coupling")? {
+        let mut pairs = coupling::find(root)?;
+        reviews.extend(coupling::reviews(&pairs).cloned());
+        ran.push("coupling");
+        coupling::drop_reviewed(&mut pairs, &reviewed);
+        found.coupling = pairs;
     }
     found.stale = reviewed.stale(&ran, &reviews);
     Ok(())
@@ -170,6 +185,21 @@ fn introduced_layout(
     layout::drop_reviewed(&mut groups, reviewed);
     groups.retain(layout::Group::has_findings);
     Ok(groups)
+}
+
+/// Coupling of the files the changes since `base` touch, from committed history,
+/// which uncommitted changes can't add to: what's worth knowing while changing
+/// a file is that it keeps changing with another elsewhere.
+fn introduced_coupling(
+    root: &Path,
+    base: &str,
+    reviewed: &Reviewed,
+) -> io::Result<Vec<coupling::Pair>> {
+    let changed = changed_lines(root, &commit(root, base)?)?;
+    let mut pairs = coupling::find(root)?;
+    pairs.retain(|pair| pair.paths.iter().any(|path| changed.contains_key(path)));
+    coupling::drop_reviewed(&mut pairs, reviewed);
+    Ok(pairs)
 }
 
 /// Duplicated code in the working tree that the changes since `base` added to.

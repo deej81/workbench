@@ -49,7 +49,7 @@ Warning: long function
   75 lines (warn 40), was 70
 ```
 
-They don't fail the check. Duplicate detection runs in `check` and layout doesn't, unless `check` under `[tools.dupes]` or `[tools.layout]` in `.workbench/config.toml` says otherwise. Tool findings are suggestions: workbench can't be sure of any, so none fails and each can be reviewed. Only measures fail.
+They don't fail the check. Duplicate detection runs in `check` and layout and coupling don't, unless `check` under `[tools.dupes]`, `[tools.layout]` or `[tools.coupling]` in `.workbench/config.toml` says otherwise. Coupling in `check` is that of the files your changes touch, from committed history, so it's worth knowing while you're in those files rather than something your changes did. Tool findings are suggestions: workbench can't be sure of any, so none fails and each can be reviewed. Only measures fail.
 
 `workbench validate` lists every value over a `fail` limit across the repo, whether your changes caused it or not, and exits 1 if there are any. `--warn` adds every warning, including all duplicated code. Use it when asked what the repo's state is, not to check your own changes.
 
@@ -62,6 +62,7 @@ Run `workbench report --text`. Under Metrics it gives how file length, complexit
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. Where a commit whose message says "fix" changed some copies after all of them existed and not the others, a `fix missed copies` line names it and the copies it didn't change, and those groups come first of all. The report shows only the top groups; `workbench dupes` lists all of them.
 - **Same name:** private functions with the same name in several files whose code is alike enough to be copies, even when they're too short to be duplicated code. Versions that differ in structure are split by `|`, and those come first, since copies of one function that no longer match are where a rule or fix reached some places and not others. `identical` and `differs in` work as for duplicated code.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
+- **Coupling:** pairs of files in different directories that changed together in at least 5 commits in the last 90 days, and in at least half of the less-changed file's. Each line gives each file's commits, then `N together, P%`: the commits changing both, and their share of the less-changed file's. Commits changing more than 20 files are left out. `workbench coupling` prints the same list.
 
 The duplicate findings end by saying what they can't find. The report's lists are where to start, not everything there is: copies written in different shapes, and short expressions repeated across files, are still worth looking for once you've read the findings.
 
@@ -89,6 +90,10 @@ Usually noise:
 
 A missing file is often deliberate: a feature that needs no admin page or fixtures. It matters when the siblings really do the same job, so someone looking for one feature's piece won't find it where the others keep theirs. A kind of file in a different place per sibling is the stronger signal, and usually fixed by moving files to match the majority. Check the project's docs for a stated layout before proposing moves.
 
+### Coupling
+
+Some coupling is expected: docs and tests changing with the code they describe, or a file listing commands changing whenever one is added. Those are noise. A pair is signal when the two files hold one concept between them, so a change to it has to be made in both places, like a rule checked in one module and its message built in another. Run `git log --stat -- <a> <b>` and read the commits that list both files, asking whether each was one change to one idea. If so, propose moving that idea into one place, or the files next to each other; if the files only share a caller or a release, leave them.
+
 ### Hotspots
 
 Docs and stylesheets change often by design. For a code file, before proposing a split:
@@ -100,15 +105,15 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 ## Reviewing findings
 
-Each tool finding is printed with an id, like `dupes-a3f9` or `layout-7c21`. Once one has been judged fine, `workbench review <id> --reason "..."` records it in `.workbench/reviewed.toml`, which is committed, and it's left out of `check`, `validate`, `dupes`, `layout` and the report until the code it's about changes. Only record a finding the user agrees is fine, since a review hides it from everyone. Write the reason for whoever sees the finding next, as it's shown to them if it comes back. Several findings sharing an id, like copied blocks between the same functions, are reviewed together.
+Each tool finding is printed with an id, like `dupes-a3f9`, `layout-7c21` or `coupling-1e7d`. Once one has been judged fine, `workbench review <id> --reason "..."` records it in `.workbench/reviewed.toml`, which is committed, and it's left out of `check`, `validate`, `dupes`, `layout`, `coupling` and the report until the code it's about changes. Only record a finding the user agrees is fine, since a review hides it from everyone. Write the reason for whoever sees the finding next, as it's shown to them if it comes back. Several findings sharing an id, like copied blocks between the same functions, are reviewed together.
 
-A finding back since its code changed says `previously reviewed: "<reason>", since changed`. Check whether the reason still holds for the code as it is now, and if it does, review it again. A duplicate whose copies a fix missed comes back saying `but a fix missed copies`, as that shows they had to stay in step after all. `workbench validate --warn` warns of a `stale review` that matches nothing found now, like one of code since deleted; remove it from the file.
+A finding back since its code changed says `previously reviewed: "<reason>", since changed`. Check whether the reason still holds for the code as it is now, and if it does, review it again. A duplicate whose copies a fix missed comes back saying `but a fix missed copies`, as that shows they had to stay in step after all. A coupling finding comes back when how often the files change together moves well away from what was reviewed. `workbench validate --warn` warns of a `stale review` that matches nothing found now, like one of code since deleted; remove it from the file.
 
 Measures can't be reviewed. A value over a limit that's fine calls for a higher limit or an ignored path.
 
 ## Skipping paths
 
-`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for every measure (health scores and hotspots, and their part of `check` and `validate`), `ignore` in a `[[measure]]` for that one, `[tools]` for every tool, and `[tools.dupes]` and `[tools.layout]` for one each. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
+`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for every measure (health scores and hotspots, and their part of `check` and `validate`), `ignore` in a `[[measure]]` for that one, `[tools]` for every tool, and `[tools.dupes]`, `[tools.layout]` and `[tools.coupling]` for one each. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
 
 ## Tracking a pattern
 

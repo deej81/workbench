@@ -7,7 +7,7 @@ use help::{help, PRIMER};
 use measures::stats::{self, Summary};
 use measures::{built_in, plugins};
 use tools::reviewed::{self, Review, Reviewed};
-use tools::{dupes, layout};
+use tools::{coupling, dupes, layout};
 
 mod check;
 mod config;
@@ -72,6 +72,7 @@ fn run(root: &Path, cwd: &Path, args: &[&str]) -> ExitCode {
         ["validate", "--warn"] => check::print_validate(root, check::Level::Warn),
         ["dupes"] => print_dupes(root),
         ["layout"] => print_layout(root),
+        ["coupling"] => print_coupling(root),
         ["review", id, "--reason", reason] => run_review(root, id, reason),
         ["trust"] => run_trust(root),
         ["check"] => check::print(root, "HEAD"),
@@ -256,6 +257,33 @@ fn print_layout(root: &Path) -> ExitCode {
     } else {
         print!("{text}");
     }
+    ExitCode::SUCCESS
+}
+
+fn print_coupling(root: &Path) -> ExitCode {
+    let found = coupling::find(root).and_then(|mut pairs| {
+        coupling::drop_reviewed(&mut pairs, &Reviewed::load(root)?);
+        Ok((pairs, config::hotspots(root)?.window_days))
+    });
+    let (pairs, days) = match found {
+        Ok(found) => found,
+        Err(err) => {
+            eprintln!("workbench: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if pairs.is_empty() {
+        println!(
+            "No files in different directories changed together in {} or more commits in the last {days} days.",
+            coupling::MIN_SHARED_COMMITS
+        );
+        return ExitCode::SUCCESS;
+    }
+    println!("Files apart that changed together in the last {days} days");
+    println!("{}", report::text::COUPLING_KEY);
+    let mut text = String::new();
+    report::text::coupling(&mut text, &pairs);
+    print!("{text}");
     ExitCode::SUCCESS
 }
 

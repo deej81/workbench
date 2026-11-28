@@ -6,6 +6,7 @@ use super::{
     TOP_FINDINGS,
 };
 use crate::measures::stats::Summary;
+use crate::tools::coupling;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
 use crate::tools::reviewed::Review;
@@ -14,6 +15,8 @@ use crate::tools::reviewed::Review;
 const MAX_FILES_PER_GROUP: usize = 5;
 // Enough to see which way a file is going; the HTML report charts them all.
 const TREND_SCORES: usize = 8;
+/// What the numbers in each line `coupling` writes are.
+pub const COUPLING_KEY: &str = "(commits together, and their share of the less-changed file's)";
 
 /// The report as compact plain text, for agents to read in few tokens.
 pub fn report(report: &Report) -> String {
@@ -52,6 +55,7 @@ pub fn report(report: &Report) -> String {
         text.push_str("\n### Layout: siblings laid out differently\n");
         layout(&mut text, &report.layout);
     }
+    coupling_section(&mut text, report);
     plugin_errors(&mut text, &report.plugin_errors());
     text
 }
@@ -193,6 +197,45 @@ pub fn layout(text: &mut String, groups: &[layout::Group]) {
             );
             previously(text, &scattered.review);
         }
+    }
+}
+
+fn coupling_section(text: &mut String, report: &Report) {
+    if report.coupling.is_empty() {
+        return;
+    }
+    let days = report.hotspot_config.window_days;
+    let _ = writeln!(
+        text,
+        "\n### Coupling: files apart that changed together in the last {days} days\n{COUPLING_KEY}"
+    );
+    let shown = report.coupling.len().min(TOP_FINDINGS);
+    coupling(text, &report.coupling[..shown]);
+    if report.coupling.len() > shown {
+        let _ = writeln!(
+            text,
+            "{shown} of {} pairs; workbench coupling lists all",
+            report.coupling.len()
+        );
+    }
+}
+
+/// Each pair of files apart that keep changing together.
+pub fn coupling(text: &mut String, pairs: &[coupling::Pair]) {
+    for pair in pairs {
+        let [a, b] = &pair.paths;
+        let _ = writeln!(
+            text,
+            "- {} ({} commits) and {} ({}): {} together, {}%  {}",
+            a.display(),
+            pair.changes[0],
+            b.display(),
+            pair.changes[1],
+            pair.shared,
+            pair.percent(),
+            pair.review.id()
+        );
+        previously(text, &pair.review);
     }
 }
 

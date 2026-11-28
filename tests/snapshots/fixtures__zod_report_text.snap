@@ -143,3 +143,12 @@ Only copies with the same structure, or private functions sharing a name, are fo
 valibot, zod3, zod_mini (3 roles shared by all)
 - packages/treeshake/{}_full.ts  missing for valibot, like packages/treeshake/zod3-full.ts  layout-7d67
 - packages/treeshake/{}_simple_object.ts  missing for zod3, like packages/treeshake/valibot-simple-object.ts  layout-01fb
+
+### Coupling: files apart that changed together in the last 90 days
+(commits together, and their share of the less-changed file's)
+- packages/zod/jsr.json (17 commits) and packages/zod/src/v4/core/versions.ts (13): 13 together, 100%  coupling-7d82
+- packages/zod/src/v4/core/compile.ts (20 commits) and packages/zod/src/v4/core/tests/compile-differential.test.ts (5): 5 together, 100%  coupling-3d4e
+- packages/mini/jsr.json (9 commits) and packages/zod/jsr.json (17): 8 together, 88%  coupling-fbdf
+- packages/mini/jsr.json (9 commits) and packages/zod/src/v4/core/versions.ts (13): 8 together, 88%  coupling-f1fb
+- packages/zod/src/v4/classic/schemas.ts (15 commits) and packages/zod/src/v4/mini/schemas.ts (9): 8 together, 88%  coupling-778a
+5 of 17 pairs; workbench coupling lists all

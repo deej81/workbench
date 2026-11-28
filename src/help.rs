@@ -8,6 +8,7 @@ workbench: code quality metrics and refactoring insights for this repo
   workbench validate [--warn]    list every value over a measure's fail limit
   workbench dupes                list duplicated code
   workbench layout               list features laid out unlike their siblings
+  workbench coupling             list files apart that keep changing together
   workbench review ID --reason TEXT
                                  record a tool finding as reviewed and fine
   workbench report [--out PATH]  write an HTML report of metrics over git history
@@ -48,14 +49,15 @@ are any failures.
         }
         "dupes" => "workbench dupes: list duplicated code\n",
         "layout" => "workbench layout: list features laid out unlike their siblings\n",
+        "coupling" => "workbench coupling: list files apart that keep changing together\n",
         "review" => {
             "\
 workbench review ID --reason TEXT: record a tool finding as reviewed and fine
 
 IDs like dupes-a3f9 are printed with each finding. It's recorded in
 .workbench/reviewed.toml, to commit, and left out of check, validate, dupes,
-layout and the report until the code it's about changes, when it's listed
-again with its reason.
+layout, coupling and the report until the code it's about changes, when
+it's listed again with its reason.
 
   --reason TEXT  why it's fine, required
 "

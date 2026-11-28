@@ -99,3 +99,11 @@ ignore = [
 [tools.layout]
 check = false
 ignore = []
+
+# Files in different directories that keep changing together over the hotspot
+# window, which `workbench coupling` lists, as one concept spread across places
+# may belong in one. Off in check, as some coupling is expected, like the file
+# listing commands changing whenever a command is added.
+[tools.coupling]
+check = false
+ignore = []

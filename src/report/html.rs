@@ -15,7 +15,7 @@ use super::{PluginFailure, Report, SHOWN_FINDINGS, SHOWN_PLUGIN_ERRORS};
 use chart::chart;
 use dupes::duplication_panel;
 use file_page::render_file;
-use findings::{hotspots_panel, layout_panel, trends_panel};
+use findings::{coupling_panel, hotspots_panel, layout_panel, trends_panel};
 use page::page;
 
 /// Marks a pages directory as workbench's, so it can be cleared without risking
@@ -137,7 +137,7 @@ fn render(report: &Report, links: &Links) -> String {
     page(&format!("{name} · workbench"), &html)
 }
 
-fn findings(report: &Report, links: &Links) -> [Finding; 4] {
+fn findings(report: &Report, links: &Links) -> [Finding; 5] {
     let hotspots: Vec<_> = report.listed_hotspots().collect();
     let layout_findings: usize = report
         .layout
@@ -168,6 +168,12 @@ fn findings(report: &Report, links: &Links) -> [Finding; 4] {
             label: "Layout",
             count: layout_findings,
             panel: layout_panel(&report.layout, links),
+        },
+        Finding {
+            id: "coupling",
+            label: "Coupling",
+            count: report.coupling.len(),
+            panel: coupling_panel(report, links),
         },
     ]
 }

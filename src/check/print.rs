@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use super::{Dupe, FileHealth, Finding, Found, Level};
 use crate::config;
 use crate::report;
+use crate::tools::coupling;
 use crate::tools::dupes;
 use crate::tools::layout;
 use crate::tools::reviewed::Record;
@@ -67,6 +68,7 @@ fn print_found(found: &Found) -> ExitCode {
     print_warnings(&found.health);
     found.dupes.iter().for_each(print_dupe);
     print_layout(&found.layout);
+    print_coupling(&found.coupling);
     found.stale.iter().for_each(print_stale);
     if found.failures() == 0 {
         ExitCode::SUCCESS
@@ -129,6 +131,20 @@ fn print_layout(groups: &[layout::Group]) {
         println!("  {line}");
     }
     println!("  A feature lacking a file, or keeping it elsewhere, is often deliberate. If these siblings do the same job, match the others; if not, leave them.");
+}
+
+fn print_coupling(pairs: &[coupling::Pair]) {
+    if pairs.is_empty() {
+        return;
+    }
+    let mut text = String::new();
+    report::text::coupling(&mut text, pairs);
+    println!();
+    println!("Warning: possible coupling");
+    for line in text.lines() {
+        println!("  {line}");
+    }
+    println!("  Some files are expected to change together, like a list of commands with each command. If these hold one concept that belongs together, move it into one place; if not, leave them.");
 }
 
 /// A file's failures under its health before and after, which the warnings
