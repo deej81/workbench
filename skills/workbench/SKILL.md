@@ -49,7 +49,7 @@ Warning: long function
   75 lines (warn 40), was 70
 ```
 
-They don't fail the check. Duplicate detection runs in `check` and layout doesn't, unless `check` under `[tools.dupes]` or `[tools.layout]` in `.workbench/config.toml` says otherwise.
+They don't fail the check. Duplicate detection runs in `check` and layout doesn't, unless `check` under `[tools.dupes]` or `[tools.layout]` in `.workbench/config.toml` says otherwise. Tool findings are suggestions: workbench can't be sure of any, so none fails and each can be reviewed. Only measures fail.
 
 `workbench validate` lists every value over a `fail` limit across the repo, whether your changes caused it or not, and exits 1 if there are any. `--warn` adds every warning, including all duplicated code. Use it when asked what the repo's state is, not to check your own changes.
 

@@ -383,10 +383,7 @@ fn check_lists_layout_gaps_the_changes_made_once_turned_on() {
 
     let (code, out) = check(&dir, &[]);
     assert_eq!(code, 0);
-    assert!(
-        out.contains("Warning: features laid out unlike their siblings\n"),
-        "{out}"
-    );
+    assert!(out.contains("Warning: possible layout mismatch\n"), "{out}");
     assert!(out.contains("_admin.ex  missing for gamma"), "{out}");
     assert!(!out.contains("worker"), "{out}");
 }

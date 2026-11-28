@@ -124,10 +124,11 @@ fn print_layout(groups: &[layout::Group]) {
         return;
     }
     println!();
-    println!("Warning: features laid out unlike their siblings");
+    println!("Warning: possible layout mismatch");
     for line in text.lines() {
         println!("  {line}");
     }
+    println!("  A feature lacking a file, or keeping it elsewhere, is often deliberate. If these siblings do the same job, match the others; if not, leave them.");
 }
 
 /// A file's failures under its health before and after, which the warnings
