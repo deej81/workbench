@@ -3,21 +3,26 @@
 # Paths are gitignore-style patterns. A section left out of this file keeps
 # its defaults, which are the ones shown here when workbench created it.
 
-# Skipped by every check, for code nobody wrote by hand here, like generated or
-# vendored code. Lockfiles and minified files are always skipped.
+# Paths every command skips, for code nobody wrote by hand here, like generated
+# or vendored code. Lockfiles and minified files are always skipped.
 [ignore]
 paths = []
 
-# File metrics, like size and churn.
-[metrics]
+# Paths the [[measure]]s below skip. Files here get no health score, so they
+# can't fail `workbench check` or `workbench validate`, and they're left out of
+# the report's metrics and hotspots, and of `workbench layout`. Duplicate
+# detection still covers them, unless [dupes] skips them too.
+[measures]
 ignore = []
 
-# Measures of each file. `warn` and `fail` are the most each allows, so a file
-# warns only above `warn`, fails only above `fail`, and 0 allows none at all. A
-# command given a file's path that prints a number can measure anything, so a
-# repo can add its own, with `paths` to limit which files it measures. Remove one
-# to turn it off. Tests aren't exempt, as they're read and changed like any
-# other code.
+# Measures of each file, which `workbench check`, `workbench validate` and the
+# report's health scores use. `warn` and `fail` are the most each allows, and 0
+# allows none at all. A value over `warn` lowers the file's health score and is
+# a warning; over `fail`, it's a failure. `check` fails on failures your changes
+# caused, and `validate` on any. A command given a file's path that prints a
+# number can measure anything, so a repo can add its own, with `paths` to limit
+# which files it measures. Remove one to turn it off. Tests aren't exempt, as
+# they're read and changed like any other code.
 [[measure]]
 name = "function_lines"
 about = "Long functions do several things at once, so they're hard to name, test and change safely."
@@ -39,15 +44,17 @@ command = "workbench measure file-lines"
 warn = 500
 fail = 1000
 
-# Complex files that keep changing. Changes are counted over a recent window,
-# and a file changed only once or twice in it had a one-off edit, not churn.
+# The report's hotspots: complex files that keep changing. Changes are counted
+# over a recent window, and a file changed only once or twice in it had a
+# one-off edit, not churn.
 [hotspots]
 window_days = 90
 min_changes = 3
 
-# Duplicate detection. Tests and benchmarks are often written out in full on
-# purpose, so each can be read and run on its own, and copies in them aren't
-# worth reporting. Remove a pattern to have that code checked too.
+# Paths duplicate detection skips, in `workbench dupes`, `workbench check` and
+# the report. Tests and benchmarks are often written out in full on purpose, so
+# each can be read and run on its own, and copies in them aren't worth
+# reporting. Remove a pattern to have that code checked too.
 [dupes]
 ignore = [
   # Tests

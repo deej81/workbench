@@ -479,3 +479,51 @@ fn a_moved_file_is_compared_with_where_it_was() {
         "{out}"
     );
 }
+
+#[test]
+fn validate_lists_every_failure_whether_changed_or_not() {
+    let dir = health_repo(
+        "validate-failures",
+        &[("a.rs", function("f", 10) + "\n" + &function("g", 8))],
+    );
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_workbench"))
+            .arg("validate")
+            .args(args)
+            .current_dir(&dir)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        (
+            output.status.code().unwrap(),
+            String::from_utf8(output.stdout).unwrap(),
+        )
+    };
+    let failure = "
+a.rs  health 6
+  Long function (fail)
+    a.rs:1-10  f
+    10 lines (fail 9)
+    Split it into steps that each have a name.
+";
+    let (code, out) = run(&[]);
+    assert_eq!((code, out), (1, format!("1 failure\n{failure}")));
+
+    let warning = "
+Warning: long function
+  a.rs:12-19  g
+  8 lines (warn 3)
+";
+    let (code, out) = run(&["--warn"]);
+    assert_eq!(
+        (code, out),
+        (1, format!("1 failure, 1 warning\n{failure}{warning}"))
+    );
+
+    fs::write(dir.join("a.rs"), function("g", 3)).unwrap();
+    assert_eq!(run(&[]), (0, "No failures.\n".to_string()));
+    assert_eq!(
+        run(&["--warn"]),
+        (0, "No failures or warnings.\n".to_string())
+    );
+}

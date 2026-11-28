@@ -35,14 +35,14 @@ const IGNORED: &[&str] = &[
 /// The checks that can skip paths of their own.
 #[derive(Clone, Copy)]
 pub enum Check {
-    Metrics,
+    Measures,
     Dupes,
 }
 
 impl Check {
     fn section(self) -> &'static str {
         match self {
-            Check::Metrics => "metrics",
+            Check::Measures => "measures",
             Check::Dupes => "dupes",
         }
     }
@@ -122,7 +122,7 @@ pub fn measure_with(bytes: &[u8], functions: Option<&[Function]>) -> Option<Meas
 }
 
 pub fn file_measures(root: &Path) -> io::Result<Vec<(PathBuf, Measures)>> {
-    Ok(walk(root, Check::Metrics)?
+    Ok(walk(root, Check::Measures)?
         .filter_map(|path| {
             let measures = measure(&path, &fs::read(root.join(&path)).ok()?)?;
             Some((path, measures))
@@ -451,14 +451,14 @@ end
         let config = r#"
             [ignore]
             paths = ["vendored/**"]
-            [metrics]
+            [measures]
             ignore = ["generated/**"]
             [dupes]
             ignore = ["cases/**"]
         "#;
         let files = ["a.rs", "vendored/b.rs", "generated/c.rs", "cases/d.rs"];
         let dir = repo("scoped", Some(config), &files);
-        let metrics = walked(&dir, Check::Metrics);
+        let measures = walked(&dir, Check::Measures);
         let dupes = walked(&dir, Check::Dupes);
         let in_history = ignored(&dir, Check::Dupes)
             .unwrap()
@@ -466,7 +466,7 @@ end
             .is_ignore();
         fs::remove_dir_all(&dir).unwrap();
 
-        assert_eq!(metrics, ["a.rs", "cases/d.rs"]);
+        assert_eq!(measures, ["a.rs", "cases/d.rs"]);
         assert_eq!(dupes, ["a.rs", "generated/c.rs"]);
         assert!(in_history);
     }
@@ -476,11 +476,11 @@ end
         let files = ["src/a.rs", "tests/b.rs"];
         for config in [None, Some("[ignore]\npaths = []\n")] {
             let dir = repo("defaults", config, &files);
-            let metrics = walked(&dir, Check::Metrics);
+            let measures = walked(&dir, Check::Measures);
             let dupes = walked(&dir, Check::Dupes);
             fs::remove_dir_all(&dir).unwrap();
 
-            assert_eq!(metrics, ["src/a.rs", "tests/b.rs"], "{config:?}");
+            assert_eq!(measures, ["src/a.rs", "tests/b.rs"], "{config:?}");
             assert_eq!(dupes, ["src/a.rs"], "{config:?}");
         }
     }

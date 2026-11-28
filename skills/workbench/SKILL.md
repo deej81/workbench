@@ -93,7 +93,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 ## Skipping paths
 
-`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[metrics]` for file metrics and `[dupes]` for duplicate detection. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
+`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for the `[[measure]]`s (health scores, `check`, `validate` and hotspots) and `[dupes]` for duplicate detection. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
 
 ## Tracking a pattern
 

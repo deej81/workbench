@@ -30,6 +30,7 @@ workbench: code quality metrics and refactoring insights for this repo
 
   workbench init [--skill]       set up .workbench/, and optionally the agent skill
   workbench check [--base REV]   list problems your uncommitted changes introduced
+  workbench validate [--warn]    list every value over a measure's fail limit
   workbench dupes                list duplicated code
   workbench layout               list features laid out unlike their siblings
   workbench report [--out PATH]  write an HTML report of metrics over git history
@@ -54,6 +55,16 @@ workbench init [--skill]: set up .workbench/, and optionally the agent skill
 workbench check [--base REV]: list problems your uncommitted changes introduced
 
   --base REV  compare with REV instead of HEAD, e.g. main to check a whole branch
+"
+        }
+        "validate" => {
+            "\
+workbench validate [--warn]: list every value over a measure's fail limit
+
+Unlike check, it covers every file, not only what changed. Exits 1 if there
+are any failures.
+
+  --warn  also list values over a warn limit, which don't fail it
 "
         }
         "dupes" => "workbench dupes: list duplicated code\n",
@@ -133,6 +144,8 @@ fn main() -> ExitCode {
         ["report", "--text"] => print_report(&root),
         ["file", path] => print_file(&root, &cwd, path),
         ["measure", name, path] => print_measure(&root, &cwd, name, path),
+        ["validate"] => check::print_over_limits(&root, check::Level::Fail),
+        ["validate", "--warn"] => check::print_over_limits(&root, check::Level::Warn),
         ["dupes"] => print_dupes(&root),
         ["layout"] => print_layout(&root),
         ["trust"] => run_trust(&root),

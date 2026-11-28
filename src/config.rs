@@ -169,6 +169,10 @@ pub fn in_file(err: impl std::fmt::Display) -> io::Error {
 fn files(root: &Path) -> io::Result<(Table, Table)> {
     let repo = fs::read_to_string(root.join(".workbench/config.toml")).unwrap_or_default();
     let repo: Table = repo.parse().map_err(in_file)?;
+    // Left unread, its paths would quietly start being measured.
+    if repo.contains_key("metrics") {
+        return Err(in_file("[metrics] is now called [measures], so rename it"));
+    }
     let defaults: Table = DEFAULT_FILE
         .parse()
         .expect("the default config is valid TOML");
@@ -421,5 +425,16 @@ mod tests {
                 "{config}"
             );
         }
+    }
+
+    #[test]
+    fn the_old_name_for_measures_is_an_error() {
+        let dir = repo("config-metrics", Some("[metrics]\nignore = [\"gen/**\"]\n"));
+        let err = ignored(&dir, "measures").unwrap_err();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            err.to_string(),
+            ".workbench/config.toml: [metrics] is now called [measures], so rename it"
+        );
     }
 }

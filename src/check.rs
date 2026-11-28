@@ -13,7 +13,7 @@ use crate::language;
 
 mod print;
 
-pub use print::print;
+pub use print::{print, print_over_limits};
 
 /// A group of duplicated code that the changes added to.
 pub struct Dupe {
@@ -105,7 +105,7 @@ impl Level {
 pub fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
     let base = commit(root, base)?;
     let changed = changed_lines(root, &base)?;
-    let ignored = files::ignored(root, files::Check::Metrics)?;
+    let ignored = files::ignored(root, files::Check::Measures)?;
     let at_base: HashMap<PathBuf, String> = history::tree_files(root, &ignored, &base)?
         .into_iter()
         .collect();
@@ -125,6 +125,33 @@ pub fn health(root: &Path, base: &str) -> io::Result<Vec<FileHealth>> {
             None => None,
         };
         found.extend(file_health(root, &engine, path, before, &changed[path])?);
+    }
+    Ok(found)
+}
+
+/// Every file in the working tree with values at `lowest` or above, keeping
+/// only those findings.
+pub fn over_limits(root: &Path, lowest: Level) -> io::Result<Vec<FileHealth>> {
+    let engine = Engine::open(root)?;
+    let whole_file = 1..=usize::MAX;
+    let mut paths: Vec<PathBuf> = files::walk(root, files::Check::Measures)?.collect();
+    paths.sort();
+    let mut found = Vec::new();
+    for path in paths {
+        let Some(mut file) = file_health(
+            root,
+            &engine,
+            &path,
+            None,
+            std::slice::from_ref(&whole_file),
+        )?
+        else {
+            continue;
+        };
+        file.findings.retain(|finding| finding.level >= lowest);
+        if !file.findings.is_empty() {
+            found.push(file);
+        }
     }
     Ok(found)
 }

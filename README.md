@@ -28,6 +28,7 @@ workbench                # how to use it, plus file length stats
 workbench init           # set up .workbench/: its config, and gitignoring its generated files
 workbench init --skill   # also install the Claude Code skill
 workbench check          # problems your uncommitted changes introduced (or --base <rev>)
+workbench validate       # every value over a fail limit, changed or not (--warn for warnings too)
 workbench dupes          # all duplicated code
 workbench layout         # features laid out unlike their siblings
 workbench report         # writes .workbench/report.html (or --out <path>)
@@ -146,9 +147,9 @@ Some things, like running tests for coverage, vary too much between repos to gue
 
 ### Configuration
 
-`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every check, for file metrics, and for duplicate detection, which skips tests, benchmarks and migrations by default. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
+`.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for every command, for the measures, and for duplicate detection, which skips tests, benchmarks and migrations by default. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
 
-It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths`. Nothing checks the measures yet. A section left out keeps its defaults, as does a hotspot setting left out of `[hotspots]`. A repo that lists any measures replaces the defaults, so one it leaves out is off.
+It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths`. `workbench check` fails on values your changes took over `fail`, and `workbench validate` on any. A section left out keeps its defaults, as does a hotspot setting left out of `[hotspots]`. A repo that lists any measures replaces the defaults, so one it leaves out is off.
 
 #### Writing a plugin
 

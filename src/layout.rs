@@ -59,7 +59,7 @@ pub struct Gap {
 pub fn find(root: &Path) -> io::Result<Vec<Group>> {
     // Binary assets, like a font's weights or an icon per theme, are alike in
     // name only.
-    let paths: Vec<PathBuf> = files::walk(root, Check::Metrics)?
+    let paths: Vec<PathBuf> = files::walk(root, Check::Measures)?
         .filter(|path| is_text(&root.join(path)))
         .collect();
     Ok(groups(&paths))
