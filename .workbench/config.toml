@@ -16,6 +16,8 @@
 paths = [
   # Duplicate detection cases, duplicated on purpose.
   "tests/dupes/**",
+  # Snapshots, written by insta.
+  "tests/snapshots/**",
 ]
 
 # Paths every measure skips. Files here get no health score, so they can't fail
