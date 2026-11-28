@@ -114,7 +114,7 @@ pub fn pairs(commits: &[BTreeSet<PathBuf>]) -> Vec<Pair> {
     }
     let mut pairs: Vec<Pair> = shared
         .into_iter()
-        .filter(|&((a, b), both)| both >= MIN_SHARED_COMMITS && a.parent() != b.parent())
+        .filter(|&((a, b), both)| both >= MIN_SHARED_COMMITS && !together(a, b))
         .map(|((a, b), both)| Pair {
             paths: [a.clone(), b.clone()],
             changes: [changes[a], changes[b]],
@@ -130,6 +130,18 @@ pub fn pairs(commits: &[BTreeSet<PathBuf>]) -> Vec<Pair> {
             .then_with(|| a.paths.cmp(&b.paths))
     });
     pairs
+}
+
+/// Whether `a` and `b` live in one place: one directory, or a file and the
+/// directory named after it, like Rust's `check.rs` and `check/` or Elixir's
+/// `accounts.ex` and `accounts/`, which hold one module between them.
+fn together(a: &Path, b: &Path) -> bool {
+    let owns = |file: &Path, other: &Path| {
+        other
+            .parent()
+            .is_some_and(|dir| dir.starts_with(file.with_extension("")))
+    };
+    a.parent() == b.parent() || owns(a, b) || owns(b, a)
 }
 
 #[cfg(test)]

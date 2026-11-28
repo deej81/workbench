@@ -54,6 +54,20 @@ fn files_in_one_directory_are_left_out() {
 }
 
 #[test]
+fn a_file_and_the_directory_named_after_it_are_one_place() {
+    let commits = vec![commit(&["src/check.rs", "src/check/diff/git.rs", "src/checker.rs"]); 5];
+    assert_eq!(
+        found(&commits),
+        [(
+            "src/check/diff/git.rs".into(),
+            "src/checker.rs".into(),
+            5,
+            100
+        )]
+    );
+}
+
+#[test]
 fn commits_changing_many_files_are_skipped() {
     let sweep: Vec<String> = (0..MAX_FILES_PER_COMMIT)
         .map(|i| format!("src/{i}.rs"))
