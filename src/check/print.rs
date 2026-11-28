@@ -67,6 +67,7 @@ fn print_found(found: &Found) -> ExitCode {
     }
     print_warnings(&found.health);
     found.dupes.iter().for_each(print_dupe);
+    found.namesakes.iter().for_each(print_namesake);
     print_layout(&found.layout);
     print_coupling(&found.coupling);
     found.stale.iter().for_each(print_stale);
@@ -117,6 +118,26 @@ fn print_dupe(dupe: &Dupe) {
     } else {
         println!("  These match in structure, which doesn't make them copies. If a fix to one would need to reach the other, reuse the existing code or extract a shared version; if not, leave them.");
     }
+}
+
+fn print_namesake(namesake: &dupes::Namesakes) {
+    println!();
+    println!(
+        "Warning: possible duplicate  {}  {}",
+        namesake.name,
+        namesake.review.id()
+    );
+    for line in namesake.describe_copies() {
+        println!("  {line}");
+    }
+    println!("  {}", namesake.describe());
+    if let Some(line) = dupes::describe_partial_fixes(&namesake.partial_fixes) {
+        println!("  {line}");
+    }
+    if let Some(line) = &namesake.review.previously {
+        println!("  {line}");
+    }
+    println!("  These private functions share a name, which doesn't make them copies. If a fix to one would need to reach the others, extract one shared version; if not, leave them.");
 }
 
 fn print_layout(groups: &[layout::Group]) {

@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use help::{help, PRIMER};
 use measures::stats::{self, Summary};
 use measures::{built_in, plugins};
-use tools::reviewed::{self, Review, Reviewed};
+use tools::reviewed::{self, Review};
 use tools::{coupling, dupes, layout};
 
 mod check;
@@ -143,8 +143,7 @@ fn print_by_language(files: &[(PathBuf, built_in::Measures)]) {
 }
 
 fn print_dupes(root: &Path) -> ExitCode {
-    let found = match dupes::find(root).and_then(|mut found| {
-        found.drop_reviewed(root, &Reviewed::load(root)?)?;
+    let found = match tools::current::<dupes::Found>(root).and_then(|mut found| {
         found.add_history(root)?;
         Ok(found)
     }) {
@@ -212,21 +211,8 @@ fn print_namesakes(namesakes: &[dupes::Namesakes]) {
     for namesake in namesakes {
         println!();
         println!("  {}  {}", namesake.name, namesake.review.id());
-        for (version, copies) in namesake.versions.iter().enumerate() {
-            // Numbered only when there's more than one, to tell them apart.
-            let label = if namesake.versions.len() > 1 {
-                format!("{} ", version + 1)
-            } else {
-                String::new()
-            };
-            for copy in copies {
-                println!(
-                    "    {label}{}:{}-{}",
-                    copy.path.display(),
-                    copy.lines.start(),
-                    copy.lines.end()
-                );
-            }
+        for line in namesake.describe_copies() {
+            println!("    {line}");
         }
         println!("    {}", namesake.describe());
         if let Some(line) = dupes::describe_partial_fixes(&namesake.partial_fixes) {
@@ -237,10 +223,7 @@ fn print_namesakes(namesakes: &[dupes::Namesakes]) {
 }
 
 fn print_layout(root: &Path) -> ExitCode {
-    let groups = match layout::find(root).and_then(|mut groups| {
-        layout::drop_reviewed(&mut groups, &Reviewed::load(root)?);
-        Ok(groups)
-    }) {
+    let groups = match tools::current::<Vec<layout::Group>>(root) {
         Ok(groups) => groups,
         Err(err) => {
             eprintln!("workbench: {err}");
@@ -261,8 +244,7 @@ fn print_layout(root: &Path) -> ExitCode {
 }
 
 fn print_coupling(root: &Path) -> ExitCode {
-    let found = coupling::find(root).and_then(|mut pairs| {
-        coupling::drop_reviewed(&mut pairs, &Reviewed::load(root)?);
+    let found = tools::current::<Vec<coupling::Pair>>(root).and_then(|pairs| {
         Ok((pairs, config::hotspots(root)?.window_days))
     });
     let (pairs, days) = match found {

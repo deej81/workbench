@@ -1,7 +1,11 @@
 //! What a review of a coupling finding is about, and what lapses it.
 
+use std::io;
+use std::path::Path;
+
 use super::Pair;
-use crate::tools::reviewed::{Field, Review, Reviewed};
+use crate::tools::reviewed::{Field, Review};
+use crate::tools::Findings;
 
 const TOOL: &str = "coupling";
 
@@ -27,11 +31,18 @@ pub(super) fn add_review(pair: &mut Pair) {
     pair.review = Review::new(TOOL, key, &bucket.to_string());
 }
 
-pub fn reviews(pairs: &[Pair]) -> impl Iterator<Item = &Review> {
-    pairs.iter().map(|pair| &pair.review)
-}
+impl Findings for Vec<Pair> {
+    const NAME: &'static str = TOOL;
 
-/// Leaves out what's been reviewed and hasn't changed since.
-pub fn drop_reviewed(pairs: &mut Vec<Pair>, reviewed: &Reviewed) {
-    pairs.retain_mut(|pair| reviewed.keep(&mut pair.review));
+    fn find(root: &Path) -> io::Result<Self> {
+        super::find(root)
+    }
+
+    fn reviews(&self) -> impl Iterator<Item = &Review> {
+        self.iter().map(|pair| &pair.review)
+    }
+
+    fn retain(&mut self, mut keep: impl FnMut(&mut Review, Option<&str>) -> bool) {
+        self.retain_mut(|pair| keep(&mut pair.review, None));
+    }
 }

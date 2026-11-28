@@ -13,7 +13,7 @@ use crate::measures::{Health, PluginError, BEST_SCORE};
 use crate::tools::coupling;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
-use crate::tools::reviewed::Reviewed;
+use crate::tools;
 use points::Points;
 use scores::{Cause, Trend, MIN_SCORE_CHANGE};
 
@@ -247,15 +247,15 @@ type ToolFindings = (dupes::Found, Vec<layout::Group>, Vec<coupling::Pair>);
 /// reuse the same walks as `workbench dupes`, `layout` and `coupling`, and
 /// leave out what's been reviewed as they do.
 fn tool_findings(root: &Path) -> io::Result<ToolFindings> {
-    let reviewed = Reviewed::load(root)?;
-    let mut found = dupes::find(root)?;
-    found.drop_reviewed(root, &reviewed)?;
-    found.add_history(root)?;
-    let mut layout = layout::find(root)?;
-    layout::drop_reviewed(&mut layout, &reviewed);
-    let mut coupling = coupling::find(root)?;
-    coupling::drop_reviewed(&mut coupling, &reviewed);
-    Ok((found, layout, coupling))
+    let tools::All {
+        mut dupes,
+        layout,
+        coupling,
+        reviews: _,
+        stale: _,
+    } = tools::all(root, |_| Ok(true))?;
+    dupes.add_history(root)?;
+    Ok((dupes, layout, coupling))
 }
 
 fn repo_name(root: &Path) -> String {

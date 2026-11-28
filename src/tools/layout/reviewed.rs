@@ -1,7 +1,11 @@
 //! What a review of a layout finding is about, and what lapses it.
 
+use std::io;
+use std::path::Path;
+
 use super::Group;
-use crate::tools::reviewed::{Field, Review, Reviewed};
+use crate::tools::reviewed::{Field, Review};
+use crate::tools::Findings;
 
 const TOOL: &str = "layout";
 
@@ -30,20 +34,27 @@ pub(super) fn add_reviews(group: &mut Group) {
     }
 }
 
-pub fn reviews(groups: &[Group]) -> impl Iterator<Item = &Review> {
-    groups.iter().flat_map(|group| {
-        let gaps = group.gaps.iter().map(|gap| &gap.review);
-        gaps.chain(group.scattered.iter().map(|scattered| &scattered.review))
-    })
-}
+impl Findings for Vec<Group> {
+    const NAME: &'static str = TOOL;
 
-/// Leaves out what's been reviewed and hasn't changed since, keeping every
-/// group, as how many there are is reported too.
-pub fn drop_reviewed(groups: &mut [Group], reviewed: &Reviewed) {
-    for group in groups {
-        group.gaps.retain_mut(|gap| reviewed.keep(&mut gap.review));
-        group
-            .scattered
-            .retain_mut(|scattered| reviewed.keep(&mut scattered.review));
+    fn find(root: &Path) -> io::Result<Self> {
+        super::find(root)
+    }
+
+    fn reviews(&self) -> impl Iterator<Item = &Review> {
+        self.iter().flat_map(|group| {
+            let gaps = group.gaps.iter().map(|gap| &gap.review);
+            gaps.chain(group.scattered.iter().map(|scattered| &scattered.review))
+        })
+    }
+
+    /// Keeps every group, as how many there are is reported too.
+    fn retain(&mut self, mut keep: impl FnMut(&mut Review, Option<&str>) -> bool) {
+        for group in self {
+            group.gaps.retain_mut(|gap| keep(&mut gap.review, None));
+            group
+                .scattered
+                .retain_mut(|scattered| keep(&mut scattered.review, None));
+        }
     }
 }

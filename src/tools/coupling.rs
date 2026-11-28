@@ -13,8 +13,6 @@ use crate::tools::reviewed::Review;
 
 mod reviewed;
 
-pub use reviewed::{drop_reviewed, reviews};
-
 /// Fewer commits than this together is a coincidence, like two files both
 /// touched by a couple of unrelated fixes in one week.
 pub const MIN_SHARED_COMMITS: usize = 5;

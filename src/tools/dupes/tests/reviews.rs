@@ -1,5 +1,6 @@
 use super::*;
 use crate::tools::reviewed::{Field, Review};
+use crate::tools::Findings;
 
 fn reviews_in(files: &[(&str, &str)]) -> Vec<Review> {
     let files = files

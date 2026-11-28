@@ -45,6 +45,28 @@ impl Namesakes {
             versions => format!("{versions} versions, structured differently"),
         }
     }
+
+    /// A line per copy, giving its place.
+    pub fn describe_copies(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (version, copies) in self.versions.iter().enumerate() {
+            // Numbered only when there's more than one, to tell them apart.
+            let label = if self.versions.len() > 1 {
+                format!("{} ", version + 1)
+            } else {
+                String::new()
+            };
+            for copy in copies {
+                lines.push(format!(
+                    "{label}{}:{}-{}",
+                    copy.path.display(),
+                    copy.lines.start(),
+                    copy.lines.end()
+                ));
+            }
+        }
+        lines
+    }
 }
 
 /// Same-named functions that have drifted into different structures first,

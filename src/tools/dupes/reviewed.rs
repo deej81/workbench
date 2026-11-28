@@ -10,7 +10,8 @@ use tree_sitter::Node;
 use super::{Found, Group, Leaves, Location, Namesakes, PartialFix};
 use crate::language::{self, Language};
 use crate::tools::embeddings;
-use crate::tools::reviewed::{self, Field, Review, Reviewed};
+use crate::tools::reviewed::{Field, Review};
+use crate::tools::Findings;
 
 const TOOL: &str = "dupes";
 
@@ -19,34 +20,34 @@ const TOOL: &str = "dupes";
 /// layout, as what the reviewer read.
 type Seen = HashMap<(PathBuf, Range<usize>), (String, String)>;
 
-impl Found {
-    pub fn reviews(&self) -> impl Iterator<Item = &Review> {
+impl Findings for Found {
+    const NAME: &'static str = TOOL;
+
+    fn find(root: &Path) -> io::Result<Self> {
+        super::find(root)
+    }
+
+    fn reviews(&self) -> impl Iterator<Item = &Review> {
         self.groups
             .iter()
             .map(|group| &group.review)
             .chain(self.namesakes.iter().map(|namesake| &namesake.review))
     }
 
-    /// Leaves out what's been reviewed and hasn't changed since, unless a fix
-    /// changed some of its copies and not the others, which shows they needed
-    /// to stay in step after all.
-    pub fn drop_reviewed(&mut self, root: &Path, reviewed: &Reviewed) -> io::Result<()> {
-        self.read_history(root, |review| reviewed.unchanged(review).is_some())?;
+    /// A fix that changed some copies and not the others brings a reviewed
+    /// finding back, as it shows they needed to stay in step after all.
+    fn retain(&mut self, mut keep: impl FnMut(&mut Review, Option<&str>) -> bool) {
+        let back = |partial_fixes: &[PartialFix]| {
+            (!partial_fixes.is_empty()).then_some("but a fix missed copies")
+        };
         self.groups
-            .retain_mut(|group| keep(reviewed, &mut group.review, &group.partial_fixes));
+            .retain_mut(|group| keep(&mut group.review, back(&group.partial_fixes)));
         self.namesakes
-            .retain_mut(|namesake| keep(reviewed, &mut namesake.review, &namesake.partial_fixes));
-        Ok(())
+            .retain_mut(|namesake| keep(&mut namesake.review, back(&namesake.partial_fixes)));
     }
-}
 
-fn keep(reviewed: &Reviewed, review: &mut Review, partial_fixes: &[PartialFix]) -> bool {
-    match reviewed.unchanged(review) {
-        Some(reason) if !partial_fixes.is_empty() => {
-            review.previously = Some(reviewed::previously(reason, "but a fix missed copies"));
-            true
-        }
-        _ => reviewed.keep(review),
+    fn read_back(&mut self, root: &Path, reviewed: impl Fn(&Review) -> bool) -> io::Result<()> {
+        self.read_history(root, reviewed)
     }
 }
 

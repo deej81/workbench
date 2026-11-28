@@ -98,6 +98,7 @@ pub fn describe_differences(differences: &[Vec<String>]) -> String {
 }
 
 /// Duplicated code in the working tree.
+#[derive(Default)]
 pub struct Found {
     /// Groups of structurally identical code, those spanning several files
     /// first, then those with the most duplicated lines.

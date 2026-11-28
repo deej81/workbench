@@ -18,8 +18,6 @@ use crate::tools::reviewed::Review;
 
 mod reviewed;
 
-pub use reviewed::{drop_reviewed, reviews};
-
 /// Fewer shared roles than this is a coincidence of naming, like `accounts` and
 /// `countdown` both having a context module and a test.
 const MIN_SHARED_ROLES: usize = 4;

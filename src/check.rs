@@ -9,8 +9,8 @@ use crate::files;
 use crate::git::{self, Blobs};
 use crate::language;
 use crate::measures::{by_name, Engine, Health, Values};
-use crate::tools::coupling;
-use crate::tools::dupes::{self, Location};
+use crate::tools::{self, coupling};
+use crate::tools::dupes::{self, Location, Namesakes};
 use crate::tools::layout;
 use crate::tools::reviewed::{Record, Review, Reviewed};
 
@@ -26,6 +26,8 @@ pub use print::{print, print_validate};
 pub struct Found {
     pub health: Vec<FileHealth>,
     pub dupes: Vec<Dupe>,
+    /// Only validate lists them, as check can't yet tell which are new.
+    pub namesakes: Vec<Namesakes>,
     pub layout: Vec<layout::Group>,
     pub coupling: Vec<coupling::Pair>,
     pub stale: Vec<Record>,
@@ -43,7 +45,12 @@ impl Found {
             .iter()
             .map(|group| group.gaps.len() + group.scattered.len())
             .sum();
-        self.count(Level::Warn) + self.dupes.len() + layout + self.coupling.len() + self.stale.len()
+        self.count(Level::Warn)
+            + self.dupes.len()
+            + self.namesakes.len()
+            + layout
+            + self.coupling.len()
+            + self.stale.len()
     }
 
     fn count(&self, level: Level) -> usize {
@@ -65,6 +72,7 @@ pub fn introduced(root: &Path, base: &str) -> io::Result<Found> {
         } else {
             Vec::new()
         },
+        namesakes: Vec::new(),
         layout: if config::in_check(root, "layout")? {
             introduced_layout(root, base, &reviewed)?
         } else {
@@ -85,6 +93,7 @@ pub fn current(root: &Path, lowest: Level) -> io::Result<Found> {
     let mut found = Found {
         health: over_limits(root, lowest)?,
         dupes: Vec::new(),
+        namesakes: Vec::new(),
         layout: Vec::new(),
         coupling: Vec::new(),
         stale: Vec::new(),
@@ -96,45 +105,29 @@ pub fn current(root: &Path, lowest: Level) -> io::Result<Found> {
 }
 
 /// The findings of each tool the config runs, and the reviews of their
-/// findings that match none now.
+/// findings that match none now. Every field is named, so a tool or kind of
+/// finding added later can't be left out here unnoticed.
 fn current_tools(root: &Path, found: &mut Found) -> io::Result<()> {
-    let reviewed = Reviewed::load(root)?;
-    let mut ran = Vec::new();
-    let mut reviews = Vec::new();
-    if config::in_check(root, "dupes")? {
-        let mut dupes = dupes::find(root)?;
-        reviews.extend(dupes.reviews().cloned());
-        ran.push("dupes");
-        // Check and validate don't list them, so they needn't be looked up.
-        dupes.namesakes.clear();
-        dupes.drop_reviewed(root, &reviewed)?;
-        found.dupes = dupes
-            .groups
-            .into_iter()
-            .map(|group| Dupe {
-                new: Vec::new(),
-                existing: group.copies,
-                differences: group.differences,
-                review: group.review,
-            })
-            .collect();
-    }
-    if config::in_check(root, "layout")? {
-        let mut groups = layout::find(root)?;
-        reviews.extend(layout::reviews(&groups).cloned());
-        ran.push("layout");
-        layout::drop_reviewed(&mut groups, &reviewed);
-        groups.retain(layout::Group::has_findings);
-        found.layout = groups;
-    }
-    if config::in_check(root, "coupling")? {
-        let mut pairs = coupling::find(root)?;
-        reviews.extend(coupling::reviews(&pairs).cloned());
-        ran.push("coupling");
-        coupling::drop_reviewed(&mut pairs, &reviewed);
-        found.coupling = pairs;
-    }
-    found.stale = reviewed.stale(&ran, &reviews);
+    let tools::All {
+        dupes: dupes::Found { groups, namesakes },
+        layout,
+        coupling,
+        reviews: _,
+        stale,
+    } = tools::all(root, |name| config::in_check(root, name))?;
+    found.dupes = groups
+        .into_iter()
+        .map(|group| Dupe {
+            new: Vec::new(),
+            existing: group.copies,
+            differences: group.differences,
+            review: group.review,
+        })
+        .collect();
+    found.namesakes = namesakes;
+    found.layout = layout;
+    found.coupling = coupling;
+    found.stale = stale;
     Ok(())
 }
 
@@ -182,7 +175,7 @@ fn introduced_layout(
                 .any(|place| !was_placed(&scattered.kind, place))
         });
     }
-    layout::drop_reviewed(&mut groups, reviewed);
+    tools::drop_reviewed(root, &mut groups, reviewed)?;
     groups.retain(layout::Group::has_findings);
     Ok(groups)
 }
@@ -198,7 +191,7 @@ fn introduced_coupling(
     let changed = changed_lines(root, &commit(root, base)?)?;
     let mut pairs = coupling::find(root)?;
     pairs.retain(|pair| pair.files().any(|path| changed.contains_key(path)));
-    coupling::drop_reviewed(&mut pairs, reviewed);
+    tools::drop_reviewed(root, &mut pairs, reviewed)?;
     Ok(pairs)
 }
 
@@ -217,7 +210,7 @@ fn introduced_dupes(root: &Path, base: &str, reviewed: &Reviewed) -> io::Result<
         groups: groups.collect(),
         namesakes: Vec::new(),
     };
-    found.drop_reviewed(root, reviewed)?;
+    tools::drop_reviewed(root, &mut found, reviewed)?;
     Ok(found
         .groups
         .into_iter()

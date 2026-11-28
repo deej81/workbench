@@ -68,7 +68,7 @@ impl Review {
 }
 
 /// The line saying a finding was reviewed, and why it's back.
-pub fn previously(reason: &str, why_back: &str) -> String {
+fn previously(reason: &str, why_back: &str) -> String {
     format!("previously reviewed: {}, {why_back}", quoted(reason))
 }
 
@@ -120,10 +120,15 @@ impl Reviewed {
     }
 
     /// Whether to report the finding: not if it's been reviewed and hasn't
-    /// changed since. One that has changed is marked with why it was reviewed.
-    pub fn keep(&self, review: &mut Review) -> bool {
-        if self.unchanged(review).is_some() {
-            return false;
+    /// changed since, unless the tool brings it `back`. One that has changed,
+    /// or is back, is marked with why it was reviewed.
+    pub fn keep(&self, review: &mut Review, back: Option<&str>) -> bool {
+        if let Some(reason) = self.unchanged(review) {
+            let Some(why_back) = back else {
+                return false;
+            };
+            review.previously = Some(previously(reason, why_back));
+            return true;
         }
         if let Some(record) = self.matching(review).last() {
             review.previously = Some(previously(&record.reason, "since changed"));
@@ -191,7 +196,7 @@ pub fn review(root: &Path, id: &str, reason: &str) -> io::Result<String> {
     if reason.trim().is_empty() {
         return Err(io::Error::other("a review needs a --reason"));
     }
-    let reviews = super::reviews(root)?;
+    let reviews = super::all(root, |_| Ok(true))?.reviews;
     let matches: Vec<&Review> = reviews.iter().filter(|r| r.id() == id).collect();
     let Some(first) = matches.first() else {
         return Err(io::Error::other(format!(
