@@ -87,7 +87,7 @@ fn print_warnings(health: &[FileHealth]) {
 /// Copies are labelled new and existing only where some changed.
 fn print_dupe(dupe: &Dupe) {
     println!();
-    println!("Warning: duplicated code");
+    println!("Warning: possible duplicate");
     let labelled = [("new", &dupe.new), ("existing", &dupe.existing)];
     for (label, copies) in labelled {
         for copy in copies {
@@ -106,9 +106,9 @@ fn print_dupe(dupe: &Dupe) {
     }
     println!("  {}", dupes::describe_differences(&dupe.differences));
     if dupe.new.is_empty() || dupe.existing.is_empty() {
-        println!("  Extract one shared version instead of repeating the code.");
+        println!("  These match in structure, which doesn't make them copies. If a fix to one would need to reach the others, extract one shared version; if not, leave them.");
     } else {
-        println!("  Reuse the existing code, or extract it so both can share it.");
+        println!("  These match in structure, which doesn't make them copies. If a fix to one would need to reach the other, reuse the existing code or extract a shared version; if not, leave them.");
     }
 }
 

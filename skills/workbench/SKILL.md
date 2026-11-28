@@ -25,17 +25,17 @@ src/report/mod.rs  health 6.7 -> 5.8
     Split it into steps that each have a name.
 ```
 
-Warnings follow the problems. Duplicated code your changes added is one, never a problem, since duplicate detection can't tell a deliberate copy from a mistake:
+Warnings follow the problems. Code your changes added that may duplicate other code is one, never a problem, since duplicate detection finds code alike in structure and can't tell a copy from a coincidence, or a deliberate copy from a mistake:
 
 ```
-Warning: duplicated code
+Warning: possible duplicate
   new       src/billing.rs:40-58
   existing  src/orders.rs:12-30
   differs in: invoice / order, Invoice.total / Order.total
-  Reuse the existing code, or extract it so both can share it.
+  These match in structure, which doesn't make them copies. If a fix to one would need to reach the other, reuse the existing code or extract a shared version; if not, leave them.
 ```
 
-`new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both, then reuse the existing code, or extract a shared function that both call, and run `check` again. If there's no `existing` line, you wrote the same code more than once.
+`new` is code you wrote or changed. `existing` is code it structurally matches, even if names and values differ, and `differs in` lists the names and values that do, or says `identical`. Read both and decide whether they're copies that must stay in step. If they are, reuse the existing code or extract a shared function that both call, and run `check` again. If there's no `existing` line, the matches are all in code you wrote.
 
 Duplication is fine when the copies can drift apart without anything breaking, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check.
 

@@ -44,11 +44,11 @@ fn warns_of_a_new_untracked_copy() {
         "\
 No problems introduced since HEAD.
 
-Warning: duplicated code
+Warning: possible duplicate
   new       b.rs:1-13
   existing  a.rs:1-13
   differs in: total / weight, items / parcels, item / parcel, +3 more
-  Reuse the existing code, or extract it so both can share it.
+  These match in structure, which doesn't make them copies. If a fix to one would need to reach the other, reuse the existing code or extract a shared version; if not, leave them.
 "
     );
 }
@@ -99,7 +99,7 @@ fn compares_against_an_earlier_base() {
     let (code, out) = check(&dir, &["--base", "HEAD~1"]);
     assert_eq!(code, 0);
     assert!(
-        out.starts_with("No problems introduced since HEAD~1.\n\nWarning: duplicated code\n"),
+        out.starts_with("No problems introduced since HEAD~1.\n\nWarning: possible duplicate\n"),
         "{out}"
     );
     assert!(out.contains("  new       b.rs:1-13\n"), "{out}");
@@ -408,11 +408,11 @@ fn validate_warns_of_every_duplicate() {
         "\
 0 failures, 1 warning
 
-Warning: duplicated code
+Warning: possible duplicate
   a.rs:1-13
   b.rs:1-13
   differs in: total / weight, items / parcels, item / parcel, +3 more
-  Extract one shared version instead of repeating the code.
+  These match in structure, which doesn't make them copies. If a fix to one would need to reach the others, extract one shared version; if not, leave them.
 "
     );
 }
