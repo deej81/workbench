@@ -418,10 +418,9 @@ fn cases(dir: &str) -> Vec<Case> {
         .unwrap()
         .map(|entry| {
             let case = entry.unwrap().path();
-            let files = fs::read_dir(&case)
-                .unwrap()
-                .map(|file| {
-                    let path = file.unwrap().path();
+            let files = files_under(&case)
+                .into_iter()
+                .map(|path| {
                     let source = fs::read(&path).unwrap();
                     (path.strip_prefix(&dir).unwrap().to_path_buf(), source)
                 })
@@ -437,6 +436,21 @@ fn cases(dir: &str) -> Vec<Case> {
         .collect();
     cases.sort();
     cases
+}
+
+// Recursive, because some cases need the paths a framework keeps files in.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .flat_map(|entry| {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files_under(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
 }
 
 /// How many of a case's files the group reaching the most of them has a

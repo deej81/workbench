@@ -62,4 +62,7 @@ ignore = [
   "**/bench/**",
   "**/benchmarks/**",
   "*.bench.*",
+  # Migrations, which never change once run, so a later one undoing an earlier
+  # one by repeating it can't drift
+  "**/priv/repo/migrations/**",
 ]
