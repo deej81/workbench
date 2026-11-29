@@ -5,51 +5,11 @@ expression: "run_on_fixture(\"ripgrep\", &[\"report\", \"--text\"])"
 # ripgrep
 2309 commits, 2016-02-27 to 2026-11-24
 
-## Metrics (last 90 days, 94 commits)
+## Status at HEAD
+41 failures, 102 warnings, 48 tool findings, 0 stale reviews
 
-### All files
-files             203 → 196
-median lines      93 → 99
-mean lines        335.1 → 359.2
-max lines         8161 → 8153
-longest function  198 → 202
-median complexity 33 → 40.5
-mean complexity   401.7 → 436.5
-max complexity    7488 → 7545
-debt per 1k lines 2.9 → 3.2
-
-### Rust
-files             110 → 105
-median lines      174.5 → 222
-mean lines        512.6 → 557.4
-max lines         8161 → 8153
-longest function  198 → 202
-median complexity 234 → 252
-mean complexity   701.3 → 772.5
-max complexity    7488 → 7545
-debt per 1k lines 3.3 → 3.6
-
-### Markdown
-files             22 → 22
-median lines      35.5 → 37.5
-mean lines        234.1 → 244.2
-max lines         1870 → 1971
-median complexity 0 → 0
-mean complexity   48.3 → 48.4
-max complexity    685 → 685
-debt per 1k lines 1.9 → 1.9
-
-### Shell
-files             3 → 3
-median lines      107 → 107
-mean lines        280.3 → 283
-max lines         705 → 713
-median complexity 118 → 118
-mean complexity   279.7 → 284.7
-max complexity    721 → 736
-debt per 1k lines 1.2 → 1.2
-
-## Findings
+## Debt
+3.2 per 1,000 lines now, from 2.9 90 days ago
 
 ### Hotspots: changes × debt in the last 90 days, for files changed at least 3 times
   priority  debt  changes  path
@@ -70,7 +30,7 @@ debt per 1k lines 1.2 → 1.2
                            function_lines: parse_class 89, tokens_to_regex 102
 5 of 13 hotspots
 
-### Getting worse (last 90 days)
+### Debt rising (last 90 days)
     +5  crates/globset/src/glob.rs  7 → 12  in 5 commits
         function_lines: parse_class 76 → 89, tokens_to_regex 72 → 102
         nesting_depth: tokens_to_regex 4 → 5
@@ -83,7 +43,35 @@ debt per 1k lines 1.2 → 1.2
         function_lines: test_in_in0 new → 105
     +2  crates/ignore/src/incremental.rs  7 → 9  in 2 commits
         function_lines: matched_with_errors_ignore 77 → 81
-5 of 13 files getting worse
+5 of 13 files
+
+## Measures
+
+### file_lines: warn over 500 (costs 1), fail over 1000 (costs 3)
+17 over warn, 23 over fail, 86 debt
+  8153  crates/core/flags/defs.rs  (over fail)
+  4016  crates/printer/src/standard.rs  (over fail)
+  3051  crates/ignore/src/walk.rs  (over fail)
+  1971  CHANGELOG.md  (over fail)
+  1936  crates/globset/src/glob.rs  (over fail)
+
+### function_lines: warn over 40 (costs 1), fail over 80 (costs 3)
+79 over warn, 18 over fail, 133 debt
+   202  crates/core/flags/hiargs.rs  from_low_args  (over fail)
+   162  crates/searcher/src/testutil.rs  configs  (over fail)
+   129  crates/ignore/src/dir.rs  add_child_path_with_found_ignore_files  (over fail)
+   121  crates/ignore/src/dir.rs  matched_ignore  (over fail)
+   110  crates/printer/src/hyperlink/mod.rs  from_path  (over fail)
+
+### nesting_depth: warn over 4 (costs 1), fail over 6 (costs 3)
+6 over warn, 0 over fail, 6 debt
+     5  crates/globset/src/glob.rs  tokens_to_regex  (over warn)
+     5  crates/ignore/src/walk.rs  build  (over warn)
+     5  crates/ignore/src/walk.rs  next  (over warn)
+     5  crates/ignore/src/walk.rs  visit  (over warn)
+     5  crates/searcher/src/lines.rs  line_step_advance_to_matches_new  (over warn)
+
+## Tool findings
 
 ### Duplicated code: lines × copies
 - 4 × 2: crates/ignore/src/walk.rs:331-334,344-347  dupes-4853
@@ -100,3 +88,41 @@ debt per 1k lines 1.2 → 1.2
 5 of 48 groups, 563 duplicated lines; workbench dupes lists all
 
 Only copies with the same structure, or private functions sharing a name, are found. Copies rewritten in another shape, and short expressions repeated across files, aren't.
+
+## Statistics (last 90 days, 94 commits; no limits apply)
+
+### All files
+files             203 → 196
+median lines      93 → 99
+mean lines        335.1 → 359.2
+max lines         8161 → 8153
+median complexity 33 → 40.5
+mean complexity   401.7 → 436.5
+max complexity    7488 → 7545
+
+### Rust
+files             110 → 105
+median lines      174.5 → 222
+mean lines        512.6 → 557.4
+max lines         8161 → 8153
+median complexity 234 → 252
+mean complexity   701.3 → 772.5
+max complexity    7488 → 7545
+
+### Markdown
+files             22 → 22
+median lines      35.5 → 37.5
+mean lines        234.1 → 244.2
+max lines         1870 → 1971
+median complexity 0 → 0
+mean complexity   48.3 → 48.4
+max complexity    685 → 685
+
+### Shell
+files             3 → 3
+median lines      107 → 107
+mean lines        280.3 → 283
+max lines         705 → 713
+median complexity 118 → 118
+mean complexity   279.7 → 284.7
+max complexity    721 → 736

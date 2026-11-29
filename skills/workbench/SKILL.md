@@ -55,10 +55,18 @@ They don't fail the check. Duplicate detection runs in `check` and layout and co
 
 ## When asked what to refactor
 
-Run `workbench report --text`. Under Metrics it gives how file length, complexity and debt per 1,000 lines moved over the last 90 days, for the whole repo and for each language, and how many commits that covers. In a slow-moving repo a handful of commits shows no trend; offer to widen `window_days` under `[hotspots]` in `.workbench/config.toml`, which sets the window for Hotspots too. Under Findings it lists:
+Run `workbench report --text`. It runs in this order:
 
-- **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × their debt, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that make up its debt. Files that are hard to work with and keep changing are where refactoring pays off most.
-- **Getting worse:** the same kinds of files, whose debt rose over those 90 days, with the readings that moved it.
+- **Status at HEAD:** failures, warnings, tool findings and stale reviews, much as `validate --warn` would count them.
+- **Debt:** the repo's debt per 1,000 lines now and at the start of the last 90 days, then:
+  - **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × their debt, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that make up its debt. Files that are hard to work with and keep changing are where refactoring pays off most.
+  - **Debt rising** and **Debt falling:** the same kinds of files, whose debt rose or fell over those 90 days, with the readings that moved it.
+- **Measures:** each `[[measure]]` with its limits and costs, how many readings are over each, the debt it adds, and its worst readings.
+- **Tool findings:** below.
+- **Statistics:** how file length and complexity moved over the window, for the whole repo and each language, and how many commits that covers. No limits apply to these. In a slow-moving repo a handful of commits shows no trend; offer to widen `window_days` under `[hotspots]` in `.workbench/config.toml`, which sets the window for Hotspots too.
+
+The tool findings are:
+
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. Where a commit whose message says "fix" changed some copies after all of them existed and not the others, a `fix missed copies` line names it and the copies it didn't change, and those groups come first of all. The report shows only the top groups; `workbench dupes` lists all of them.
 - **Same name:** private functions with the same name in several files whose code is alike enough to be copies, even when they're too short to be duplicated code. Versions that differ in structure are split by `|`, and those come first, since copies of one function that no longer match are where a rule or fix reached some places and not others. `identical` and `differs in` work as for duplicated code.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.

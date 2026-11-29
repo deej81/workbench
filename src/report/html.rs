@@ -2,6 +2,8 @@ mod chart;
 mod dupes;
 mod file_page;
 mod findings;
+mod measures;
+mod overview;
 mod page;
 
 use std::collections::BTreeSet;
@@ -12,10 +14,13 @@ use std::path::Path;
 
 use super::debt::{self, Cause};
 use super::{PluginFailure, Report, SHOWN_FINDINGS, SHOWN_PLUGIN_ERRORS};
+use crate::tools::reviewed::Review;
 use chart::chart;
 use dupes::duplication_panel;
 use file_page::render_file;
 use findings::{coupling_panel, hotspots_panel, layout_panel, trends_panel};
+use measures::measures_panel;
+use overview::overview_panel;
 use page::page;
 
 /// Marks a pages directory as workbench's, so it can be cleared without risking
@@ -100,11 +105,13 @@ impl Links<'_> {
     }
 }
 
-/// A findings tab, with its panel.
-struct Finding {
+/// A tab, with its panel.
+struct Tab {
     id: &'static str,
     label: &'static str,
-    count: usize,
+    count: Option<usize>,
+    /// A heading shown before the tab, starting a group of them.
+    group: Option<&'static str>,
     panel: String,
 }
 
@@ -122,72 +129,96 @@ fn render(report: &Report, links: &Links) -> String {
         );
     }
 
-    let findings = findings(report, links);
-    html.push_str(&tabs(&findings));
-    html.push_str("<div class=\"panel\" id=\"panel-metrics\">\n");
-    html.push_str(&metrics_panel(report));
-    html.push_str("</div>\n");
-    for Finding { id, panel, .. } in &findings {
+    let tabs = all_tabs(report, links);
+    html.push_str(&tab_bar(&tabs));
+    for Tab { id, panel, .. } in &tabs {
         let _ = writeln!(
             html,
             "<div class=\"panel\" id=\"panel-{id}\">\n{panel}</div>"
         );
     }
-    html.push_str(&plugin_errors(&report.plugin_errors()));
     page(&format!("{name} · workbench"), &html)
 }
 
-fn findings(report: &Report, links: &Links) -> [Finding; 5] {
+/// In the order the README introduces them: where the repo stands, debt,
+/// measures, then tools, with statistics last.
+fn all_tabs(report: &Report, links: &Links) -> [Tab; 7] {
     let hotspots: Vec<_> = report.listed_hotspots().collect();
+    let status = report.status();
     let layout_findings: usize = report
         .layout
         .iter()
         .map(|g| g.gaps.len() + g.scattered.len())
         .sum();
+    let mut debt = hotspots_panel(&hotspots, report.hotspot_config, links);
+    debt.push_str(&trends_panel(report, links));
     [
-        Finding {
-            id: "hotspots",
-            label: "Hotspots",
-            count: hotspots.len(),
-            panel: hotspots_panel(&hotspots, report.hotspot_config, links),
+        Tab {
+            id: "overview",
+            label: "Overview",
+            count: None,
+            group: None,
+            panel: overview_panel(report, links),
         },
-        Finding {
-            id: "trends",
-            label: "Getting worse",
-            count: report.getting_worse.len(),
-            panel: trends_panel(report, links),
+        Tab {
+            id: "debt",
+            label: "Debt",
+            count: Some(hotspots.len()),
+            group: None,
+            panel: debt,
         },
-        Finding {
+        Tab {
+            id: "measures",
+            label: "Measures",
+            count: Some(status.failures + status.warnings),
+            group: None,
+            panel: measures_panel(report, links),
+        },
+        Tab {
             id: "duplication",
             label: "Duplication",
-            count: report.groups.len(),
-            panel: duplication_panel(report, links),
+            count: Some(report.groups.len()),
+            group: Some("Tool findings"),
+            panel: with_review_note(
+                report.groups.len() + report.namesakes.len(),
+                duplication_panel(report, links),
+            ),
         },
-        Finding {
+        Tab {
             id: "layout",
             label: "Layout",
-            count: layout_findings,
-            panel: layout_panel(&report.layout, links),
+            count: Some(layout_findings),
+            group: None,
+            panel: with_review_note(layout_findings, layout_panel(&report.layout, links)),
         },
-        Finding {
+        Tab {
             id: "coupling",
             label: "Coupling",
-            count: report.coupling.len(),
-            panel: coupling_panel(report, links),
+            count: Some(report.coupling.len()),
+            group: None,
+            panel: with_review_note(report.coupling.len(), coupling_panel(report, links)),
+        },
+        Tab {
+            id: "statistics",
+            label: "Statistics",
+            count: None,
+            group: Some("Repo"),
+            panel: statistics_panel(report),
         },
     ]
 }
 
 /// Radio buttons rather than script, so tabs work from disk too.
-fn tabs(findings: &[Finding]) -> String {
+fn tab_bar(tabs: &[Tab]) -> String {
     let mut html = String::from("<div class=\"tabs\">\n");
-    html.push_str(&tab("metrics", "Metrics", None, true));
-    html.push_str("<span class=\"tab-group\">Findings</span>\n");
-    for finding in findings {
-        html.push_str(&tab(finding.id, finding.label, Some(finding.count), false));
+    for (i, t) in tabs.iter().enumerate() {
+        if let Some(group) = t.group {
+            let _ = writeln!(html, "<span class=\"tab-group\">{group}</span>");
+        }
+        html.push_str(&tab(t.id, t.label, t.count, i == 0));
     }
     html.push_str("</div>\n<style>\n");
-    for id in ["metrics"].into_iter().chain(findings.iter().map(|f| f.id)) {
+    for id in tabs.iter().map(|t| t.id) {
         let _ = writeln!(
             html,
             "body:has(#tab-{id}:checked) #panel-{id} {{ display: block; }}"
@@ -235,9 +266,10 @@ fn tab(id: &str, label: &str, count: Option<usize>, checked: bool) -> String {
     )
 }
 
-fn metrics_panel(report: &Report) -> String {
+/// Descriptive statistics, which no limit applies to, so they come last.
+fn statistics_panel(report: &Report) -> String {
     let commits = &report.commits;
-    let mut html = String::new();
+    let mut html = String::from("<p class=\"meta\">Statistics describe the repo, but aren't measures: no limit applies to them and they add no debt. Complexity is total indentation, in levels of each file's own indent width.</p>\n");
     for section in &report.sections {
         let _ = writeln!(html, "<h2>{}</h2>", section.name);
         html.push_str("<div class=\"charts\">\n");
@@ -250,21 +282,6 @@ fn metrics_panel(report: &Report) -> String {
                 .collect();
             html.push_str(&chart(commits, &points));
             html.push_str("</div>\n");
-        }
-        let mut series = |title: &str, values: Vec<Option<f64>>| {
-            if values.iter().all(Option::is_none) {
-                return;
-            }
-            let _ = writeln!(html, "<div><h3>{}</h3>", escape(title));
-            let points: Vec<(i64, Option<f64>)> =
-                commits.iter().map(|c| c.time).zip(values).collect();
-            html.push_str(&chart(commits, &points));
-            html.push_str("</div>\n");
-        };
-        series("Debt per 1,000 lines", section.debt.clone());
-        for (measure, totals) in &section.totals {
-            let values = totals.iter().map(|t| t.map(|t| t as f64)).collect();
-            series(&format!("{measure}, in all files"), values);
         }
         html.push_str("</div>\n");
     }
@@ -306,4 +323,21 @@ fn url_path(path: &str) -> String {
         }
     }
     url
+}
+
+/// A finding's id, to pass to `workbench review`.
+fn review_id(review: &Review) -> String {
+    format!(" <code class=\"meta\">{}</code>", escape(&review.id()))
+}
+
+/// How to review a finding, shown above each tool's findings.
+const REVIEW_NOTE: &str = "<p class=\"meta\">A finding is a prompt, not a verdict. Once you've judged one fine, <code>workbench review &lt;id&gt; --reason \"...\"</code> leaves it out until its code changes.</p>\n";
+
+/// `panel` with the review note above it, where it has findings.
+fn with_review_note(count: usize, panel: String) -> String {
+    if count == 0 {
+        panel
+    } else {
+        format!("{REVIEW_NOTE}{panel}")
+    }
 }

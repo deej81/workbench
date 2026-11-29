@@ -3,15 +3,15 @@ source: tests/fixtures.rs
 expression: "run_on_fixture(\"ripgrep\", &[\"file\", \"crates/printer/src/standard.rs\"])"
 ---
 # crates/printer/src/standard.rs
-language    Rust
-lines       4016
-complexity  7545
-changes     3 in the last 90 days, since any rewrite
-hotspot     #8 of 14, priority 39
 debt        13, highest 13 on 2025-09-19 (a6e0be3)
 trend       10 → 9 → 10 → 13 over 29 versions
 over limits file_lines: 4016
             function_lines: max_matches_context 97, max_matches_context_invert 103
+hotspot     #8 of 14, priority 39
+language    Rust
+lines       4016
+complexity  7545
+changes     3 in the last 90 days, since any rewrite
 history     3390 lines on 2020-02-17 → 4016 now, peak 4016, 29 versions
 
 ### Duplicated code: lines × copies

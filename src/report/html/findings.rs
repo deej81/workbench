@@ -1,8 +1,8 @@
 use std::fmt::Write as _;
 
-use super::{causes, escape, shown_of, Links};
+use super::{causes, escape, review_id, shown_of, Links};
 use crate::config;
-use crate::report::debt::MIN_DEBT_CHANGE;
+use crate::report::debt::{Trend, MIN_DEBT_CHANGE};
 use crate::report::{Hotspot, Report, SHOWN_FINDINGS};
 use crate::tools::coupling::MIN_SHARED_COMMITS;
 use crate::tools::layout;
@@ -23,7 +23,7 @@ pub(super) fn hotspots_panel(
     html
 }
 
-fn hotspots_table<'a>(
+pub(super) fn hotspots_table<'a>(
     hotspots: impl IntoIterator<Item = &'a Hotspot>,
     config: config::Hotspots,
     links: &Links,
@@ -51,34 +51,38 @@ fn hotspots_table<'a>(
 pub(super) fn trends_panel(report: &Report, links: &Links) -> String {
     let days = report.hotspot_config.window_days;
     let mut html = String::new();
-    for (title, trends, none) in [
-        ("Getting worse", &report.getting_worse, "rose"),
-        ("Getting better", &report.getting_better, "fell"),
+    for (title, trends, moved) in [
+        ("Debt rising", &report.getting_worse, "rose"),
+        ("Debt falling", &report.getting_better, "fell"),
     ] {
         let _ = writeln!(html, "<h3>{title} (last {days} days)</h3>");
-        if trends.is_empty() {
-            let _ = writeln!(
-                html,
-                "<p class=\"meta\">No file's debt {none} by {MIN_DEBT_CHANGE} or more.</p>"
-            );
-            continue;
-        }
-        html.push_str("<table>\n<tr><th>File</th><th class=\"num\">Change</th><th class=\"num\">Debt</th><th class=\"num\">Commits</th><th>Moved by</th></tr>\n");
-        for trend in trends.iter().take(SHOWN_FINDINGS) {
-            let _ = writeln!(
-                html,
-                "<tr><td>{}</td><td class=\"num\">{:+}</td><td class=\"num\">{} → {}</td><td class=\"num\">{}</td><td>{}</td></tr>",
-                links.file(&trend.path, &escape(&trend.path.to_string_lossy())),
-                trend.change(),
-                trend.from,
-                trend.to,
-                trend.commits,
-                causes(&trend.causes, true)
-            );
-        }
-        html.push_str("</table>\n");
+        html.push_str(&trends_table(trends, SHOWN_FINDINGS, moved, links));
         html.push_str(&shown_of(trends.len(), "files"));
     }
+    html
+}
+
+/// The first `limit` trends, or a note that no file's debt `moved`.
+pub(super) fn trends_table(trends: &[Trend], limit: usize, moved: &str, links: &Links) -> String {
+    if trends.is_empty() {
+        return format!(
+            "<p class=\"meta\">No file's debt {moved} by {MIN_DEBT_CHANGE} or more.</p>\n"
+        );
+    }
+    let mut html = String::from("<table>\n<tr><th>File</th><th class=\"num\">Change</th><th class=\"num\">Debt</th><th class=\"num\">Commits</th><th>Moved by</th></tr>\n");
+    for trend in trends.iter().take(limit) {
+        let _ = writeln!(
+            html,
+            "<tr><td>{}</td><td class=\"num\">{:+}</td><td class=\"num\">{} → {}</td><td class=\"num\">{}</td><td>{}</td></tr>",
+            links.file(&trend.path, &escape(&trend.path.to_string_lossy())),
+            trend.change(),
+            trend.from,
+            trend.to,
+            trend.commits,
+            causes(&trend.causes, true)
+        );
+    }
+    html.push_str("</table>\n");
     html
 }
 
@@ -108,8 +112,9 @@ fn layout_table(group: &layout::Group, links: &Links) -> String {
     for gap in &group.gaps {
         let _ = writeln!(
             html,
-            "<tr><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+            "<tr><td><code>{}</code>{}</td><td>{}</td><td>{}</td></tr>",
             escape(&gap.role),
+            review_id(&gap.review),
             escape(&gap.missing.join(", ")),
             links.file(&gap.example, &escape(&gap.example.to_string_lossy()))
         );
@@ -117,8 +122,9 @@ fn layout_table(group: &layout::Group, links: &Links) -> String {
     for scattered in &group.scattered {
         let _ = writeln!(
             html,
-            "<tr><th colspan=\"3\"><code>{}</code> in a different place per sibling</th></tr>",
-            escape(&scattered.kind)
+            "<tr><th colspan=\"3\"><code>{}</code> in a different place per sibling{}</th></tr>",
+            escape(&scattered.kind),
+            review_id(&scattered.review)
         );
         for (role, siblings) in &scattered.places {
             let _ = writeln!(
@@ -143,7 +149,7 @@ pub(super) fn coupling_panel(report: &Report, links: &Links) -> String {
     let mut html = format!(
         "<h3>Files apart that changed together (last {days} days)</h3>\n<p class=\"meta\">Coupling is the share of the less-changed side's commits that changed the other too. A directory stands for the files listed with it, each with its commits together.</p>\n<table>\n"
     );
-    html.push_str("<tr><th>File (commits)</th><th>File or directory (commits)</th><th class=\"num\">Together</th><th class=\"num\">Coupling</th></tr>\n");
+    html.push_str("<tr><th>File (commits)</th><th>File or directory (commits)</th><th class=\"num\">Together</th><th class=\"num\">Coupling</th><th>Id</th></tr>\n");
     for pair in report.coupling.iter().take(SHOWN_FINDINGS) {
         let place = |i: usize, siblings: &str| {
             let path = &pair.paths[i];
@@ -157,11 +163,12 @@ pub(super) fn coupling_panel(report: &Report, links: &Links) -> String {
         let _ =
             writeln!(
             html,
-            "<tr><td>{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}%</td></tr>",
+            "<tr><td>{}</td><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}%</td><td>{}</td></tr>",
             place(0, ""),
             place(1, &pair.siblings_shown(|path, name| links.file(path, &escape(name)))),
             pair.shared,
-            pair.percent()
+            pair.percent(),
+            review_id(&pair.review)
         );
     }
     html.push_str("</table>\n");

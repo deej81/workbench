@@ -3,15 +3,15 @@ source: tests/fixtures.rs
 expression: "run_on_fixture(\"zod\", &[\"file\", \"packages/zod/src/v4/core/schemas.ts\"])"
 ---
 # packages/zod/src/v4/core/schemas.ts
-language    TypeScript
-lines       5309
-complexity  7577
-changes     47 in the last 90 days, since any rewrite
-hotspot     #1 of 36, priority 846
 debt        18, highest 18 on 2026-09-09 (b12aa52)
 trend       … 11 → 12 → 14 → 12 → 11 → 13 → 17 → 18 over 188 versions
 over limits file_lines: 5309
             function_lines: (line 3088) 82, (line 3315) 161
+hotspot     #1 of 36, priority 846
+language    TypeScript
+lines       5309
+complexity  7577
+changes     47 in the last 90 days, since any rewrite
 history     3802 lines on 2025-05-19 → 5309 now, peak 5309, 188 versions
 
 ### Duplicated code: lines × copies

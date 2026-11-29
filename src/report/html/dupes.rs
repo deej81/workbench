@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use super::{escape, shown_of, Links};
+use super::{escape, review_id, shown_of, Links};
 use crate::report::{Report, SHOWN_FINDINGS};
 use crate::tools::dupes::{self, Group, Location, Namesakes, PartialFix};
 
@@ -42,8 +42,9 @@ fn namesakes_table(namesakes: &[Namesakes], links: &Links) -> String {
             .collect();
         let _ = writeln!(
             html,
-            "<tr><td><code>{}</code></td><td>{}<p class=\"meta\">{}</p>{}</td></tr>",
+            "<tr><td><code>{}</code>{}</td><td>{}<p class=\"meta\">{}</p>{}</td></tr>",
             escape(&namesake.name),
+            review_id(&namesake.review),
             versions.join("<hr>"),
             escape(&namesake.describe()),
             fix_line(&namesake.partial_fixes)
@@ -88,8 +89,9 @@ pub(super) fn dupes_table<'a>(
         let fix = fix_line(&group.partial_fixes);
         let _ = writeln!(
             html,
-            "<tr><td>{}{fix}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
+            "<tr><td>{}{}{fix}</td><td class=\"num\">{}</td><td class=\"num\">{}</td></tr>",
             copies.join("<br>"),
+            review_id(&group.review),
             group.lines(),
             group.duplicated_lines()
         );

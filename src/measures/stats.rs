@@ -7,8 +7,6 @@ pub struct Summary {
     pub files: usize,
     pub lines: Stats,
     pub complexity: Stats,
-    /// `None` where no file has a parser.
-    pub longest_function: Option<usize>,
 }
 
 pub struct Stats {
@@ -26,7 +24,6 @@ impl Summary {
             files: measures.len(),
             lines: Stats::new(measures.iter().map(|m| m.lines).collect()),
             complexity: Stats::new(measures.iter().map(|m| m.complexity).collect()),
-            longest_function: measures.iter().filter_map(|m| m.longest_function).max(),
         })
     }
 }

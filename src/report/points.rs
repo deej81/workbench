@@ -3,22 +3,23 @@ use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use super::by_measure::{self, Tracker};
 use super::Section;
-use crate::config::{self, Measure};
+use crate::config::Measure;
 use crate::git::Commit;
 use crate::language;
 use crate::measures::built_in::Measures;
 use crate::measures::history::History;
 use crate::measures::stats::{self, Summary};
-use crate::measures::{Health, Values};
+use crate::measures::Health;
 
-/// Each section's metrics, a point per commit.
+/// A point per commit: the repo's debt, each measure's readings over its
+/// limits, and each section's statistics.
 pub(super) struct Points {
+    debt: Vec<Option<f64>>,
+    measures: Vec<Tracker>,
     overall: Vec<Option<Summary>>,
-    overall_debt: Vec<Option<f64>>,
-    totals: Vec<(Rc<str>, Vec<Option<usize>>)>,
     by_language: Vec<Vec<Option<Summary>>>,
-    debt_by_language: Vec<Vec<Option<f64>>>,
 }
 
 impl Points {
@@ -28,7 +29,12 @@ impl Points {
         commits: &[Commit],
         measures: &BTreeMap<String, Measure>,
     ) -> io::Result<(Points, Vec<(PathBuf, Measures)>)> {
-        let mut points = Points::new(measures, commits.len());
+        let mut points = Points {
+            debt: Vec::with_capacity(commits.len()),
+            measures: by_measure::trackers(measures, commits.len()),
+            overall: Vec::with_capacity(commits.len()),
+            by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
+        };
         let mut head = Vec::new();
         for commit in commits {
             let files = history.file_measures(commit)?;
@@ -40,70 +46,43 @@ impl Points {
         Ok((points, head))
     }
 
-    fn new(measures: &BTreeMap<String, Measure>, commits: usize) -> Self {
-        let plugins = measures
-            .iter()
-            .filter(|(_, m)| matches!(m.command, config::Command::Script(_)))
-            .map(|(name, _)| (name.as_str().into(), Vec::with_capacity(commits)))
-            .collect();
-        Points {
-            overall: Vec::with_capacity(commits),
-            overall_debt: Vec::with_capacity(commits),
-            totals: plugins,
-            by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
-            debt_by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
-        }
-    }
-
     /// The files at one commit, with each one's health.
     fn add(&mut self, files: &[(PathBuf, Measures)], healths: &[Option<&Rc<Health>>]) {
         let measures: Vec<Measures> = files.iter().map(|(_, measures)| *measures).collect();
         self.overall.push(Summary::new(&measures));
-        for (plugin, points) in &mut self.totals {
-            points.push(total(plugin, healths));
-        }
         for (points, summary) in self.by_language.iter_mut().zip(stats::by_language(files)) {
             points.push(summary);
         }
-        let mut overall_debt = DebtDensity::default();
-        let mut language_debt = vec![DebtDensity::default(); language::ALL.len()];
-        for ((path, measures), health) in files.iter().zip(healths) {
-            overall_debt.add(measures, *health);
-            let lang = language::for_path(path)
-                .and_then(|lang| language::ALL.iter().position(|l| l.name() == lang.name()));
-            if let Some(i) = lang {
-                language_debt[i].add(measures, *health);
-            }
+        let mut debt = DebtDensity::default();
+        for ((_, measures), health) in files.iter().zip(healths) {
+            debt.add(measures, *health);
         }
-        self.overall_debt.push(overall_debt.per_thousand_lines());
-        for (points, debt) in self.debt_by_language.iter_mut().zip(language_debt) {
-            points.push(debt.per_thousand_lines());
+        self.debt.push(debt.per_thousand_lines());
+        for tracker in &mut self.measures {
+            tracker.add(healths);
         }
     }
 
-    /// All files first, then each language with the most files first.
-    pub(super) fn into_sections(self) -> Vec<Section> {
+    /// The repo's debt per 1,000 lines, each measure's tracker, and the
+    /// statistics: all files first, then each language with the most files
+    /// first.
+    pub(super) fn into_parts(self) -> (Vec<Option<f64>>, Vec<Tracker>, Vec<Section>) {
         let mut languages: Vec<Section> = language::ALL
             .iter()
             .zip(self.by_language)
-            .zip(self.debt_by_language)
-            .filter(|((_, points), _)| points.iter().any(Option::is_some))
-            .map(|((lang, points), debt)| Section {
+            .filter(|(_, points)| points.iter().any(Option::is_some))
+            .map(|(lang, points)| Section {
                 name: lang.name(),
                 points,
-                debt,
-                totals: Vec::new(),
             })
             .collect();
         languages.sort_by_key(|s| std::cmp::Reverse(s.files_at_head()));
         let mut sections = vec![Section {
             name: "All files",
             points: self.overall,
-            debt: self.overall_debt,
-            totals: self.totals,
         }];
         sections.extend(languages);
-        sections
+        (self.debt, self.measures, sections)
     }
 }
 
@@ -129,38 +108,16 @@ impl DebtDensity {
     }
 }
 
-/// `None` where the measure failed on any file, as the sum would undercount.
-fn total(plugin: &str, healths: &[Option<&Rc<Health>>]) -> Option<usize> {
-    let mut total = 0;
-    for health in healths.iter().flatten() {
-        if health.errors.iter().any(|e| &*e.measure == plugin) {
-            return None;
-        }
-        for reading in &health.readings {
-            if let (true, Values::File(value)) = (&*reading.measure == plugin, &reading.values) {
-                total += value;
-            }
-        }
-    }
-    Some(total)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::measures::{PluginError, Reading};
+    use crate::measures::PluginError;
 
-    fn health(debt: Option<usize>, locator_uses: Option<usize>) -> Rc<Health> {
+    fn health(debt: Option<usize>) -> Rc<Health> {
         Rc::new(Health {
             debt,
-            readings: locator_uses
-                .map(|uses| Reading {
-                    measure: "locator".into(),
-                    values: Values::File(uses),
-                })
-                .into_iter()
-                .collect(),
-            errors: if locator_uses.is_none() {
+            readings: Vec::new(),
+            errors: if debt.is_none() {
                 vec![PluginError {
                     measure: "locator".into(),
                     message: String::new(),
@@ -183,25 +140,12 @@ mod tests {
     #[test]
     fn the_repo_debt_is_per_thousand_lines_leaving_out_files_without_it() {
         let mut debt = DebtDensity::default();
-        debt.add(&lines(900), Some(&health(Some(5), Some(0))));
-        debt.add(&lines(100), Some(&health(Some(0), Some(0))));
-        debt.add(&lines(1000), Some(&health(None, None)));
+        debt.add(&lines(900), Some(&health(Some(5))));
+        debt.add(&lines(100), Some(&health(Some(0))));
+        debt.add(&lines(1000), Some(&health(None)));
         debt.add(&lines(1000), None);
 
         assert_eq!(debt.per_thousand_lines(), Some(5.0));
         assert_eq!(DebtDensity::default().per_thousand_lines(), None);
-    }
-
-    #[test]
-    fn a_plugin_total_is_unknown_where_it_failed_on_any_file() {
-        let (a, b, failed) = (
-            health(Some(1), Some(3)),
-            health(Some(1), Some(4)),
-            health(None, None),
-        );
-
-        assert_eq!(total("locator", &[Some(&a), None, Some(&b)]), Some(7));
-        assert_eq!(total("locator", &[Some(&a), Some(&failed)]), None);
-        assert_eq!(total("other", &[Some(&a)]), Some(0));
     }
 }

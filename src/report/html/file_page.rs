@@ -25,12 +25,13 @@ pub(super) fn render_file(
         links.up,
         url_path(report_name)
     );
+    // Debt first, as the README introduces it, then what the file is.
     let health = file.health();
-    html.push_str(&facts(report, file));
     html.push_str(&debt_facts(report, file, health));
+    html.push_str(&over_limits_row(report, health));
+    html.push_str(&facts(report, file));
     if file.committed() {
         html.push_str(&fact("Peak lines", file.peak().to_string()));
-        html.push_str(&over_limits_row(report, health));
         html.push_str("</table>\n");
         html.push_str(&charts(report, file));
     } else {
@@ -107,7 +108,14 @@ fn over_limits_row(report: &Report, health: Option<&Health>) -> String {
 }
 
 fn charts(report: &Report, file: &FileReport) -> String {
-    let mut html = String::from("<div class=\"charts\">\n");
+    let mut html = String::from("<div class=\"charts\">\n<div><h3>Debt</h3>");
+    html.push_str(&chart(
+        &report.commits,
+        &version_points(&report.commits, file.versions, |v| {
+            Some(v.health.as_ref()?.debt? as f64)
+        }),
+    ));
+    html.push_str("</div>\n");
     let measures: [(&str, Measure); 2] = [("Lines", |m| m.lines), ("Complexity", |m| m.complexity)];
     for (title, measure) in measures {
         let _ = writeln!(html, "<div><h3>{title}</h3>");
@@ -119,14 +127,6 @@ fn charts(report: &Report, file: &FileReport) -> String {
         ));
         html.push_str("</div>\n");
     }
-    html.push_str("<div><h3>Debt</h3>");
-    html.push_str(&chart(
-        &report.commits,
-        &version_points(&report.commits, file.versions, |v| {
-            Some(v.health.as_ref()?.debt? as f64)
-        }),
-    ));
-    html.push_str("</div>\n");
     html.push_str("</div>\n");
     html
 }

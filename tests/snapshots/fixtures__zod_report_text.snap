@@ -5,72 +5,11 @@ expression: "run_on_fixture(\"zod\", &[\"report\", \"--text\"])"
 # zod
 2330 commits, 2020-03-07 to 2026-11-22
 
-## Metrics (last 90 days, 219 commits)
+## Status at HEAD
+59 failures, 158 warnings, 142 tool findings, 0 stale reviews
 
-### All files
-files             573 → 622
-median lines      79 → 80
-mean lines        201.2 → 205.4
-max lines         5138 → 5309
-longest function  374 → 393
-median complexity 71 → 70
-mean complexity   260.1 → 267.8
-max complexity    11443 → 13165
-debt per 1k lines 2.4 → 2.6
-
-### TypeScript
-files             482 → 517
-median lines      81 → 83
-mean lines        192.7 → 201.6
-max lines         5138 → 5309
-longest function  374 → 393
-median complexity 83 → 82
-mean complexity   285.7 → 300.3
-max complexity    11443 → 13165
-debt per 1k lines 2.8 → 3.1
-
-### Markdown
-files             40 → 46
-median lines      210.5 → 174.5
-mean lines        505.1 → 458.2
-max lines         3377 → 3608
-median complexity 23.5 → 14.5
-mean complexity   163.6 → 135.1
-max complexity    1330 → 1330
-debt per 1k lines 0.8 → 0.8
-
-### JavaScript
-files             5 → 7
-median lines      27 → 30
-mean lines        67.8 → 62.3
-max lines         269 → 271
-longest function  25 → 25
-median complexity 27 → 27
-mean complexity   210.4 → 160.3
-max complexity    973 → 975
-debt per 1k lines 0 → 0
-
-### CSS
-files             2 → 2
-median lines      84 → 90.5
-mean lines        84 → 90.5
-max lines         102 → 115
-median complexity 59.5 → 63
-mean complexity   59.5 → 63
-max complexity    77 → 84
-debt per 1k lines 0 → 0
-
-### Shell
-files             1 → 1
-median lines      14 → 14
-mean lines        14 → 14
-max lines         14 → 14
-median complexity 7 → 7
-mean complexity   7 → 7
-max complexity    7 → 7
-debt per 1k lines 0 → 0
-
-## Findings
+## Debt
+2.6 per 1,000 lines now, from 2.4 90 days ago
 
 ### Hotspots: changes × debt in the last 90 days, for files changed at least 3 times
   priority  debt  changes  path
@@ -91,7 +30,7 @@ debt per 1k lines 0 → 0
                            file_lines: 860
 5 of 32 hotspots
 
-### Getting worse (last 90 days)
+### Debt rising (last 90 days)
     +7  packages/zod/src/v4/classic/tests/validate.test.ts  0 → 7  in 5 commits
         function_lines: (line 137) new → 116, (line 349) new → 41
         file_lines: 76 → 645
@@ -104,7 +43,39 @@ debt per 1k lines 0 → 0
         function_lines: (line 3315) 1 → 161, (line 1886) 3 → 42, (line 2223) 1 → 44
     +3  packages/zod/src/v4/core/tests/compile.test.ts  3 → 6  in 12 commits
         function_lines: (line 1556) new → 43, (line 1712) new → 55, (line 1867) new → 44
-5 of 20 files getting worse
+5 of 20 files
+
+### Debt falling (last 90 days)
+    -1  packages/docs/loaders/stars.ts  1 → 0  in 1 commit
+        function_lines: fetchStars 67 → 40
+
+## Measures
+
+### file_lines: warn over 500 (costs 1), fail over 1000 (costs 3)
+26 over warn, 21 over fail, 89 debt
+  5309  packages/zod/src/v4/core/schemas.ts  (over fail)
+  5149  packages/zod/src/v3/types.ts  (over fail)
+  4876  packages/zod/src/v4/classic/tests/to-json-schema.test.ts  (over fail)
+  3608  packages/docs/content/api.mdx  (over fail)
+  3022  packages/docs-v3/README_KO.md  (over fail)
+
+### function_lines: warn over 40 (costs 1), fail over 80 (costs 3)
+119 over warn, 37 over fail, 230 debt
+   393  packages/zod/src/v4/classic/from-json-schema.ts  convertBaseSchema  (over fail)
+   309  packages/zod/src/v3/types.ts  _parse  (over fail)
+   183  packages/zod/src/v4/classic/tests/assignability.test.ts  (line 166)  (over fail)
+   161  packages/zod/src/v4/core/schemas.ts  (line 3315)  (over fail)
+   159  packages/zod/src/v4/classic/tests/assignability.test.ts  (line 6)  (over fail)
+
+### nesting_depth: warn over 4 (costs 1), fail over 6 (costs 3)
+13 over warn, 1 over fail, 16 debt
+     7  packages/zod/src/v4/classic/from-json-schema.ts  convertBaseSchema  (over fail)
+     6  packages/zod/src/v4/core/compile.ts  generateTupleCheck  (over warn)
+     6  packages/zod/src/v4/core/errors.ts  processError  (over warn)
+     6  packages/zod/src/v4/core/schemas.ts  (line 3315)  (over warn)
+     5  packages/docs/app/llms.txt/route.ts  GET  (over warn)
+
+## Tool findings
 
 ### Duplicated code: lines × copies
 - 9 × 38: packages/zod/src/v4/locales/az.ts:63-71, packages/zod/src/v4/locales/be.ts:128-136, packages/zod/src/v4/locales/bg.ts:65-73, packages/zod/src/v4/locales/ca.ts:63-71, packages/zod/src/v4/locales/cs.ts:67-75, +33 more files  dupes-2f8b
@@ -152,3 +123,59 @@ valibot, zod3, zod_mini (3 roles shared by all)
 - packages/zod/src/v4/classic/schemas.ts (15 commits) and packages/zod/src/v4/core/ (55; util.ts 9, schemas.ts 8): 11 together, 73%  coupling-4c6d
 - packages/zod/jsr.json (17 commits) and packages/mini/ (12; jsr.json 8, package.json 8): 8 together, 66%  coupling-aa29
 5 of 6 pairs; workbench coupling lists all
+
+## Statistics (last 90 days, 219 commits; no limits apply)
+
+### All files
+files             573 → 622
+median lines      79 → 80
+mean lines        201.2 → 205.4
+max lines         5138 → 5309
+median complexity 71 → 70
+mean complexity   260.1 → 267.8
+max complexity    11443 → 13165
+
+### TypeScript
+files             482 → 517
+median lines      81 → 83
+mean lines        192.7 → 201.6
+max lines         5138 → 5309
+median complexity 83 → 82
+mean complexity   285.7 → 300.3
+max complexity    11443 → 13165
+
+### Markdown
+files             40 → 46
+median lines      210.5 → 174.5
+mean lines        505.1 → 458.2
+max lines         3377 → 3608
+median complexity 23.5 → 14.5
+mean complexity   163.6 → 135.1
+max complexity    1330 → 1330
+
+### JavaScript
+files             5 → 7
+median lines      27 → 30
+mean lines        67.8 → 62.3
+max lines         269 → 271
+median complexity 27 → 27
+mean complexity   210.4 → 160.3
+max complexity    973 → 975
+
+### CSS
+files             2 → 2
+median lines      84 → 90.5
+mean lines        84 → 90.5
+max lines         102 → 115
+median complexity 59.5 → 63
+mean complexity   59.5 → 63
+max complexity    77 → 84
+
+### Shell
+files             1 → 1
+median lines      14 → 14
+mean lines        14 → 14
+max lines         14 → 14
+median complexity 7 → 7
+mean complexity   7 → 7
+max complexity    7 → 7

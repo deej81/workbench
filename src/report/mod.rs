@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use crate::config::{self, Measure};
 use crate::git::{self, Commit};
@@ -14,9 +13,11 @@ use crate::tools;
 use crate::tools::coupling;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
+use by_measure::MeasureReport;
 use debt::{Cause, Trend, MIN_DEBT_CHANGE};
 use points::Points;
 
+pub mod by_measure;
 mod copies;
 pub mod debt;
 pub mod html;
@@ -41,7 +42,7 @@ pub struct Metric {
 }
 
 // One table for both outputs, so adding a metric can't leave them disagreeing.
-pub const METRICS: [Metric; 8] = [
+pub const METRICS: [Metric; 7] = [
     Metric {
         html_label: "Files",
         text_label: "files",
@@ -61,11 +62,6 @@ pub const METRICS: [Metric; 8] = [
         html_label: "Longest file (lines)",
         text_label: "max lines",
         value: |s| Some(s.lines.max as f64),
-    },
-    Metric {
-        html_label: "Longest function (lines)",
-        text_label: "longest function",
-        value: |s| s.longest_function.map(|l| l as f64),
     },
     Metric {
         html_label: "Median file complexity",
@@ -92,7 +88,13 @@ pub struct Report {
     pub commits: Vec<Commit>,
     /// The first of `commits` in the hotspot window.
     pub first_in_window: usize,
-    /// Metrics: all files first, then each language with the most files first.
+    /// Debt per 1,000 lines, one per commit, `None` where no file had debt
+    /// worked out.
+    pub debt: Vec<Option<f64>>,
+    /// Each `[[measure]]`, in name order.
+    pub measure_reports: Vec<MeasureReport>,
+    /// Statistics: all files first, then each language with the most files
+    /// first.
     pub sections: Vec<Section>,
     pub hotspot_config: config::Hotspots,
     /// Every file at HEAD changed in the window at least `min_changes` times,
@@ -108,6 +110,8 @@ pub struct Report {
     pub namesakes: Vec<Namesakes>,
     pub layout: Vec<layout::Group>,
     pub coupling: Vec<coupling::Pair>,
+    /// Reviews matching no finding now, which can be removed.
+    pub stale_reviews: usize,
     measures: BTreeMap<String, Measure>,
     /// Commits in the window that changed each file, since any rewrite.
     changes: HashMap<PathBuf, usize>,
@@ -124,12 +128,16 @@ pub struct Section {
     pub name: &'static str,
     /// One per commit, `None` where the section had no files.
     pub points: Vec<Option<Summary>>,
-    /// Debt per 1,000 lines, one per commit, `None` where no file had debt
-    /// worked out.
-    pub debt: Vec<Option<f64>>,
-    /// Each plugin measure's per-file values summed, one per commit. Only for
-    /// all files, as plugins usually target one language anyway.
-    pub totals: Vec<(Rc<str>, Vec<Option<usize>>)>,
+}
+
+/// What `validate --warn` would find at HEAD: readings over each limit, and
+/// findings from every tool, including those the config leaves out of
+/// `validate`.
+pub struct Status {
+    pub failures: usize,
+    pub warnings: usize,
+    pub tool_findings: usize,
+    pub stale_reviews: usize,
 }
 
 #[derive(Clone)]
@@ -215,10 +223,25 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let (points, head) = Points::measure(&mut history, &commits, &measures)?;
     let changes = history.changes().clone();
     let versions = history.into_versions();
+    let (debt, trackers, sections) = points.into_parts();
+    let head_health: Vec<(&Path, &Health)> = head
+        .iter()
+        .filter_map(|(path, _)| {
+            Some((
+                path.as_path(),
+                versions.get(path)?.last()?.health.as_deref()?,
+            ))
+        })
+        .collect();
+    let measure_reports = trackers
+        .into_iter()
+        .map(|tracker| tracker.finish(&head_health))
+        .collect();
     let hotspots = hotspots(head, &changes, &versions, hotspot_config, &measures);
     let first_in_window = commits.partition_point(|c| c.time < window_start);
     let (getting_worse, getting_better) = trends(&versions, first_in_window, &measures);
-    let (dupes::Found { groups, namesakes }, layout, coupling) = tool_findings(root)?;
+    let (dupes::Found { groups, namesakes }, layout, coupling, stale_reviews) =
+        tool_findings(root)?;
     let uncommitted = copies::uncommitted(root, &groups, &versions);
     let snippets = copies::snippets(root, &groups);
 
@@ -226,7 +249,9 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         name: repo_name(root),
         commits,
         first_in_window,
-        sections: points.into_sections(),
+        debt,
+        measure_reports,
+        sections,
         hotspot_config,
         hotspots,
         getting_worse,
@@ -235,6 +260,7 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         namesakes,
         layout,
         coupling,
+        stale_reviews,
         measures,
         changes,
         versions,
@@ -243,7 +269,8 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     })
 }
 
-type ToolFindings = (dupes::Found, Vec<layout::Group>, Vec<coupling::Pair>);
+/// Each tool's findings, and how many reviews match none now.
+type ToolFindings = (dupes::Found, Vec<layout::Group>, Vec<coupling::Pair>, usize);
 
 /// Tool findings come from the working tree rather than HEAD, because they
 /// reuse the same walks as `workbench dupes`, `layout` and `coupling`, and
@@ -254,10 +281,10 @@ fn tool_findings(root: &Path) -> io::Result<ToolFindings> {
         layout,
         coupling,
         reviews: _,
-        stale: _,
+        stale,
     } = tools::all(root, |_| Ok(true))?;
     dupes.add_history(root)?;
-    Ok((dupes, layout, coupling))
+    Ok((dupes, layout, coupling, stale.len()))
 }
 
 fn repo_name(root: &Path) -> String {
@@ -418,6 +445,20 @@ impl Report {
         })
     }
 
+    pub fn status(&self) -> Status {
+        let layout: usize = self
+            .layout
+            .iter()
+            .map(|g| g.gaps.len() + g.scattered.len())
+            .sum();
+        Status {
+            failures: self.measure_reports.iter().map(|m| m.now.over_fail).sum(),
+            warnings: self.measure_reports.iter().map(|m| m.now.over_warn).sum(),
+            tool_findings: self.groups.len() + self.namesakes.len() + layout + self.coupling.len(),
+            stale_reviews: self.stale_reviews,
+        }
+    }
+
     pub fn duplicated_lines(&self) -> usize {
         self.groups.iter().map(Group::duplicated_lines).sum()
     }
@@ -438,8 +479,14 @@ impl Report {
             .into_iter()
             .flat_map(|trends| trends.iter().take(SHOWN_FINDINGS))
             .map(|t| t.path.as_path());
+        let worst = self
+            .measure_reports
+            .iter()
+            .flat_map(|m| &m.worst)
+            .map(|w| w.path.as_path());
         hotspots
             .chain(trends)
+            .chain(worst)
             .chain(copies)
             .filter(|path| self.file(path).is_some())
             .collect()

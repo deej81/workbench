@@ -75,7 +75,7 @@ fn report_metrics_run_from_the_start_of_the_hotspot_window() {
     assert!(output.status.success());
     let out = String::from_utf8(output.stdout).unwrap();
     assert!(
-        out.contains("## Metrics (last 90 days, 1 commit)\n"),
+        out.contains("## Statistics (last 90 days, 1 commit; no limits apply)\n"),
         "{out}"
     );
     assert!(out.contains("files             1 → 1\n"), "{out}");
@@ -146,7 +146,8 @@ fail = 5
         report.contains("\n## 4 plugin errors\n- measure locators on a.rs: "),
         "{report}"
     );
-    assert!(report.ends_with("+1 more\n"), "{report}");
+    // Straight after the status, so a broken measure is seen before what it skews.
+    assert!(report.contains("+1 more\n\n## Debt\n"), "{report}");
     let (file, _) = run(&["file", "b.rs"]);
     assert!(
         file.contains("\n## 1 plugin error\n- measure locators on b.rs: "),
