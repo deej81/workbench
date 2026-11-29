@@ -7,11 +7,11 @@ language    Rust
 lines       4016
 complexity  7545
 changes     3 in the last 90 days, since any rewrite
-hotspot     #9 of 14, score 27.0
-score       1.0, lowest 1.0 on 2020-02-17 (fdd8510)
-trend       1.0 over 29 scored versions
+hotspot     #8 of 14, priority 39
+debt        13, highest 13 on 2025-09-19 (a6e0be3)
+trend       10 → 9 → 10 → 13 over 29 versions
 over limits file_lines: 4016
-            function_lines: max_matches_context_invert 103, max_matches_context 97
+            function_lines: max_matches_context 97, max_matches_context_invert 103
 history     3390 lines on 2020-02-17 → 4016 now, peak 4016, 29 versions
 
 ### Duplicated code: lines × copies

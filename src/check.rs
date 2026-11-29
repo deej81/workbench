@@ -9,10 +9,10 @@ use crate::files;
 use crate::git::{self, Blobs};
 use crate::language;
 use crate::measures::{by_name, Engine, Health, Values};
-use crate::tools::{self, coupling};
 use crate::tools::dupes::{self, Location, Namesakes};
 use crate::tools::layout;
 use crate::tools::reviewed::{Record, Review, Reviewed};
+use crate::tools::{self, coupling};
 
 mod diff;
 mod print;
@@ -242,8 +242,8 @@ fn touches(changed: &HashMap<PathBuf, Vec<RangeInclusive<usize>>>, copy: &Locati
 pub struct FileHealth {
     pub path: PathBuf,
     /// `None` for a file that's new since the base.
-    pub before: Option<f64>,
-    pub after: f64,
+    pub before: Option<usize>,
+    pub after: usize,
     pub findings: Vec<Finding>,
 }
 
@@ -358,8 +358,8 @@ fn file_health(
     let findings = findings(engine, before.as_ref(), &after, changed);
     Ok((!findings.is_empty()).then(|| FileHealth {
         path: path.to_path_buf(),
-        before: before.and_then(|health| health.score),
-        after: after.score.expect("unscored only with errors"),
+        before: before.and_then(|health| health.debt),
+        after: after.debt.expect("debt is missing only with errors"),
         findings,
     }))
 }

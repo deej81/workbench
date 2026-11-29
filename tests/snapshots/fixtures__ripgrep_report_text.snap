@@ -16,7 +16,7 @@ longest function  198 → 202
 median complexity 33 → 40.5
 mean complexity   401.7 → 436.5
 max complexity    7488 → 7545
-score             5.7 → 5.6
+debt per 1k lines 2.9 → 3.2
 
 ### Rust
 files             110 → 105
@@ -27,7 +27,7 @@ longest function  198 → 202
 median complexity 234 → 252
 mean complexity   701.3 → 772.5
 max complexity    7488 → 7545
-score             5.2 → 5.0
+debt per 1k lines 3.3 → 3.6
 
 ### Markdown
 files             22 → 22
@@ -37,7 +37,7 @@ max lines         1870 → 1971
 median complexity 0 → 0
 mean complexity   48.3 → 48.4
 max complexity    685 → 685
-score             7.1 → 6.9
+debt per 1k lines 1.9 → 1.9
 
 ### Shell
 files             3 → 3
@@ -47,44 +47,43 @@ max lines         705 → 713
 median complexity 118 → 118
 mean complexity   279.7 → 284.7
 max complexity    721 → 736
-score             9.3 → 9.3
+debt per 1k lines 1.2 → 1.2
 
 ## Findings
 
-### Hotspots: changes × points lost in the last 90 days, for files changed at least 3 times
-  score  health  changes  path
-   81.0     1.0        9  crates/core/flags/defs.rs
-                          file_lines: 8153
-                          function_lines: test_in_in0 105, test_context 92
-   54.0     1.0        6  crates/core/flags/hiargs.rs
-                          function_lines: from_low_args 202, from_low_args 79
-                          file_lines: 1658
-   50.0     2.9        7  crates/globset/src/lib.rs
-                          file_lines: 1462
-                          function_lines: new 106
-   45.1     4.4        8  tests/regression.rs
-                          file_lines: 1910
-   45.0     1.0        5  crates/globset/src/glob.rs
-                          file_lines: 1936
-                          function_lines: tokens_to_regex 102, parse_class 89
+### Hotspots: changes × debt in the last 90 days, for files changed at least 3 times
+  priority  debt  changes  path
+       171    19        9  crates/core/flags/defs.rs
+                           file_lines: 8153
+                           function_lines: test_context 92, test_file 91
+        80    16        5  crates/ignore/src/dir.rs
+                           file_lines: 1726
+                           function_lines: add_child_path_with_found_ignore_files 129, matched_ignore 121
+        80    16        5  crates/ignore/src/walk.rs
+                           file_lines: 3051
+                           function_lines: next 86, run_one 91
+        78    13        6  crates/core/flags/hiargs.rs
+                           file_lines: 1658
+                           function_lines: from_low_args 202, add_paths_from_input 42
+        60    12        5  crates/globset/src/glob.rs
+                           file_lines: 1936
+                           function_lines: parse_class 89, tokens_to_regex 102
 5 of 13 hotspots
 
 ### Getting worse (last 90 days)
-  -1.2  crates/globset/src/lib.rs  4.1 → 2.9  in 7 commits
-        function_lines: new 93 → 106
-        file_lines: 1307 → 1462
-  -1.2  crates/searcher/src/lines.rs  9.8 → 8.7  in 1 commit
-        nesting_depth: line_step_advance_to_matches_new new → 5
-        file_lines: 466 → 538
-  -1.2  crates/searcher/src/searcher/mod.rs  6.9 → 5.7  in 2 commits
-        function_lines: search_file_maybe_path 37 → 51, search_reader_impl new → 45
-        file_lines: 1088 → 1155
-  -1.0  crates/ignore/src/gitignore.rs  6.5 → 5.5  in 9 commits
+    +5  crates/globset/src/glob.rs  7 → 12  in 5 commits
+        function_lines: parse_class 76 → 89, tokens_to_regex 72 → 102
+        nesting_depth: tokens_to_regex 4 → 5
+    +4  crates/ignore/src/gitignore.rs  2 → 6  in 9 commits
         file_lines: 885 → 1091
         function_lines: add_line 79 → 82
-  -0.9  crates/cli/src/decompress.rs  9.9 → 9.0  in 3 commits
-        file_lines: 532 → 739
-5 of 9 files getting worse
+    +3  crates/searcher/src/searcher/mod.rs  4 → 7  in 2 commits
+        function_lines: fill_multi_line_buffer_from_file 30 → 43, search_file_maybe_path 37 → 51, search_reader_impl new → 45
+    +2  crates/core/flags/defs.rs  17 → 19  in 9 commits
+        function_lines: test_in_in0 new → 105
+    +2  crates/ignore/src/incremental.rs  7 → 9  in 2 commits
+        function_lines: matched_with_errors_ignore 77 → 81
+5 of 13 files getting worse
 
 ### Duplicated code: lines × copies
 - 4 × 2: crates/ignore/src/walk.rs:331-334,344-347  dupes-4853

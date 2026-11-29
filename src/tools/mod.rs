@@ -34,7 +34,11 @@ pub trait Findings: Default + Sized {
 
 /// Leaves out what's been reviewed and hasn't changed since, unless the tool
 /// brings it back.
-pub fn drop_reviewed(root: &Path, found: &mut impl Findings, reviewed: &Reviewed) -> io::Result<()> {
+pub fn drop_reviewed(
+    root: &Path,
+    found: &mut impl Findings,
+    reviewed: &Reviewed,
+) -> io::Result<()> {
     found.read_back(root, |review| reviewed.unchanged(review).is_some())?;
     found.retain(|review, back| reviewed.keep(review, back));
     Ok(())

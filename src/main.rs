@@ -244,9 +244,8 @@ fn print_layout(root: &Path) -> ExitCode {
 }
 
 fn print_coupling(root: &Path) -> ExitCode {
-    let found = tools::current::<Vec<coupling::Pair>>(root).and_then(|pairs| {
-        Ok((pairs, config::hotspots(root)?.window_days))
-    });
+    let found = tools::current::<Vec<coupling::Pair>>(root)
+        .and_then(|pairs| Ok((pairs, config::hotspots(root)?.window_days)));
     let (pairs, days) = match found {
         Ok(found) => found,
         Err(err) => {

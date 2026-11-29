@@ -2,8 +2,8 @@ use std::fmt::Write as _;
 
 use super::{causes, escape, shown_of, Links};
 use crate::config;
-use crate::report::scores::MIN_SCORE_CHANGE;
-use crate::report::{format_score, Hotspot, Report, SHOWN_FINDINGS};
+use crate::report::debt::MIN_DEBT_CHANGE;
+use crate::report::{Hotspot, Report, SHOWN_FINDINGS};
 use crate::tools::coupling::MIN_SHARED_COMMITS;
 use crate::tools::layout;
 
@@ -29,18 +29,18 @@ fn hotspots_table<'a>(
     links: &Links,
 ) -> String {
     let mut html = format!(
-        "<h3>Hotspots (changes × points lost in the last {} days, since any rewrite, for files changed at least {} times)</h3>\n<table>\n",
+        "<h3>Hotspots (changes × debt in the last {} days, since any rewrite, for files changed at least {} times)</h3>\n<table>\n",
         config.window_days, config.min_changes
     );
-    html.push_str("<tr><th>File</th><th class=\"num\">Health</th><th class=\"num\">Changes</th><th class=\"num\">Score</th><th>Over limits</th></tr>\n");
+    html.push_str("<tr><th>File</th><th class=\"num\">Debt</th><th class=\"num\">Changes</th><th class=\"num\">Priority</th><th>Over limits</th></tr>\n");
     for hotspot in hotspots {
         let _ = writeln!(
             html,
             "<tr><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td class=\"num\">{}</td><td>{}</td></tr>",
             links.file(&hotspot.path, &escape(&hotspot.path.to_string_lossy())),
-            format_score(hotspot.health),
+            hotspot.debt,
             hotspot.changes,
-            format_score(hotspot.score()),
+            hotspot.priority(),
             causes(&hotspot.causes, false)
         );
     }
@@ -52,26 +52,26 @@ pub(super) fn trends_panel(report: &Report, links: &Links) -> String {
     let days = report.hotspot_config.window_days;
     let mut html = String::new();
     for (title, trends, none) in [
-        ("Getting worse", &report.getting_worse, "fell"),
-        ("Getting better", &report.getting_better, "rose"),
+        ("Getting worse", &report.getting_worse, "rose"),
+        ("Getting better", &report.getting_better, "fell"),
     ] {
         let _ = writeln!(html, "<h3>{title} (last {days} days)</h3>");
         if trends.is_empty() {
             let _ = writeln!(
                 html,
-                "<p class=\"meta\">No file's score {none} by {MIN_SCORE_CHANGE} or more.</p>"
+                "<p class=\"meta\">No file's debt {none} by {MIN_DEBT_CHANGE} or more.</p>"
             );
             continue;
         }
-        html.push_str("<table>\n<tr><th>File</th><th class=\"num\">Change</th><th class=\"num\">Score</th><th class=\"num\">Commits</th><th>Moved by</th></tr>\n");
+        html.push_str("<table>\n<tr><th>File</th><th class=\"num\">Change</th><th class=\"num\">Debt</th><th class=\"num\">Commits</th><th>Moved by</th></tr>\n");
         for trend in trends.iter().take(SHOWN_FINDINGS) {
             let _ = writeln!(
                 html,
-                "<tr><td>{}</td><td class=\"num\">{:+.1}</td><td class=\"num\">{} → {}</td><td class=\"num\">{}</td><td>{}</td></tr>",
+                "<tr><td>{}</td><td class=\"num\">{:+}</td><td class=\"num\">{} → {}</td><td class=\"num\">{}</td><td>{}</td></tr>",
                 links.file(&trend.path, &escape(&trend.path.to_string_lossy())),
                 trend.change(),
-                format_score(trend.from),
-                format_score(trend.to),
+                trend.from,
+                trend.to,
                 trend.commits,
                 causes(&trend.causes, true)
             );

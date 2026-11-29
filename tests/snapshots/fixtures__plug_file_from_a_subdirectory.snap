@@ -7,9 +7,9 @@ language    Elixir
 lines       2051
 complexity  3062
 changes     3 in the last 90 days, since any rewrite
-hotspot     #1 of 4, score 18.6
-score       3.8, lowest 3.8 on 2026-11-04 (0d5b5ea)
-trend       … 4.0 → 4.2 → 4.1 → 4.0 → 3.9 → 4.0 → 3.9 → 3.8 over 240 scored versions
+hotspot     #2 of 4, priority 9
+debt        3, highest 3 on 2016-03-03 (0b10adc)
+trend       1 → 3 over 240 versions
 over limits file_lines: 2051
 history     518 lines on 2014-04-22 → 2051 now, peak 2051, 240 versions
 

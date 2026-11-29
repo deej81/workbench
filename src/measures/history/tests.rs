@@ -182,8 +182,8 @@ fn identical_files_are_measured_at_their_own_paths() {
 
     let versions = history.into_versions();
     let health = |path: &str| versions[Path::new(path)][0].health.clone().unwrap();
-    assert_eq!(health("src/a.rs").score, Some(8.0));
-    assert_eq!(health("lib/a.rs").score, Some(10.0));
+    assert_eq!(health("src/a.rs").debt, Some(1));
+    assert_eq!(health("lib/a.rs").debt, Some(0));
     assert!(health("lib/a.rs").readings.is_empty());
 }
 
@@ -224,7 +224,7 @@ fn records_versions_only_when_a_file_changes() {
                 values,
             };
             Rc::new(Health {
-                score: Some(10.0),
+                debt: Some(0),
                 readings: vec![
                     reading("file_lines", Values::File(lines)),
                     reading("function_lines", Values::Functions(Vec::new())),

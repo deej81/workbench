@@ -8,7 +8,7 @@ use crate::git::Commit;
 use crate::measures::built_in::Measures;
 use crate::measures::history::Version;
 use crate::measures::Health;
-use crate::report::{format_score, FileReport, Report};
+use crate::report::{FileReport, Report};
 
 type Measure = fn(&Measures) -> usize;
 
@@ -27,7 +27,7 @@ pub(super) fn render_file(
     );
     let health = file.health();
     html.push_str(&facts(report, file));
-    html.push_str(&score_facts(report, file, health));
+    html.push_str(&debt_facts(report, file, health));
     if file.committed() {
         html.push_str(&fact("Peak lines", file.peak().to_string()));
         html.push_str(&over_limits_row(report, health));
@@ -67,37 +67,34 @@ fn facts(report: &Report, file: &FileReport) -> String {
             format!("{rank} of {}", report.hotspots.len()),
         ));
         html.push_str(&fact(
-            "Hotspot score",
-            format_score(report.hotspots[rank - 1].score()),
+            "Hotspot priority",
+            report.hotspots[rank - 1].priority().to_string(),
         ));
     }
     html
 }
 
-fn score_facts(report: &Report, file: &FileReport, health: Option<&Health>) -> String {
+fn debt_facts(report: &Report, file: &FileReport, health: Option<&Health>) -> String {
     let mut html = String::new();
     if let Some(health) = health {
         html.push_str(&fact(
-            "Score",
-            health.score.map_or("Unscored".to_string(), format_score),
+            "Debt",
+            health
+                .debt
+                .map_or("Unknown".to_string(), |debt| debt.to_string()),
         ));
     }
-    if let Some((version, lowest)) = file.lowest() {
+    if let Some((version, highest)) = file.highest() {
         let commit = &report.commits[version.commit];
         html.push_str(&fact(
-            "Lowest score",
-            format!(
-                "{} on {} ({})",
-                format_score(lowest),
-                commit.date,
-                &commit.id[..7]
-            ),
+            "Highest debt",
+            format!("{highest} on {} ({})", commit.date, &commit.id[..7]),
         ));
     }
     html
 }
 
-/// The readings costing a file points now, as a fact row, if any are.
+/// The readings making up a file's debt now, as a fact row, if any are.
 fn over_limits_row(report: &Report, health: Option<&Health>) -> String {
     let Some(health) = health else {
         return String::new();
@@ -122,10 +119,12 @@ fn charts(report: &Report, file: &FileReport) -> String {
         ));
         html.push_str("</div>\n");
     }
-    html.push_str("<div><h3>Score</h3>");
+    html.push_str("<div><h3>Debt</h3>");
     html.push_str(&chart(
         &report.commits,
-        &version_points(&report.commits, file.versions, |v| v.health.as_ref()?.score),
+        &version_points(&report.commits, file.versions, |v| {
+            Some(v.health.as_ref()?.debt? as f64)
+        }),
     ));
     html.push_str("</div>\n");
     html.push_str("</div>\n");

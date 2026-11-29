@@ -1,7 +1,7 @@
 # Workbench settings for this repo, committed so everyone shares them.
 #
-# Workbench has two kinds of check. Measures give each file a number, like its
-# longest function, with limits it mustn't go over. Tools find places worth a
+# Workbench has two kinds of check. Measures give a number for each file, or for
+# each function in it, with limits it mustn't go over. Tools find places worth a
 # look, like duplicated code. `workbench check` runs both on what your changes
 # introduced, and `workbench validate` on everything. Only a measure over its
 # `fail` limit fails them; the rest are warnings.
@@ -20,18 +20,18 @@ paths = [
   "tests/snapshots/**",
 ]
 
-# Paths every measure skips. Files here get no health score, so they can't fail
+# Paths every measure skips. Files here have no debt, so they can't fail
 # `workbench check` or `workbench validate`, and they're left out of the
 # report's metrics and hotspots. Tools still cover them.
 [measures]
 ignore = []
 
 # Measures of each file. `warn` and `fail` are the most each allows, and 0
-# allows none at all. A value over `warn` lowers the file's health score from 10
-# and is a warning; over `fail`, it's a failure. A command given a file's path
-# that prints a number can measure anything, so a repo can add its own. `paths`
-# limits which files a measure covers, and `ignore` skips some of those. Remove
-# one to turn it off. Tests aren't exempt, as they're read and changed like any
+# allows none at all. A value over `warn` is a warning, and adds `warn_cost` to
+# the file's debt; over `fail`, it's a failure, and adds `fail_cost` instead.
+# A command given a file's path that prints a number can measure anything, so a
+# repo can add its own. `paths` limits which files a measure covers, and
+# `ignore` skips some of those. Remove one to turn it off. Tests aren't exempt, as they're read and changed like any
 # other code.
 [[measure]]
 name = "function_lines"

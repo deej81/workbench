@@ -165,7 +165,7 @@ fn fails_a_function_taken_over_fail_and_leaves_untouched_ones() {
             "\
 1 problem introduced since HEAD
 
-a.rs  health 8 -> 6
+a.rs  debt 2 -> 4
   Long function (fail)
     a.rs:1-10  f
     10 lines (fail 9), was 4
@@ -205,13 +205,13 @@ Warning: long function
 }
 
 #[test]
-fn a_new_file_has_no_health_before() {
+fn a_new_file_has_no_debt_before() {
     let dir = health_repo("check-health-new", &[("a.rs", function("f", 3))]);
     fs::write(dir.join("b.rs"), function("f", 10)).unwrap();
 
     let (code, out) = check(&dir, &[]);
     assert_eq!(code, 1);
-    assert!(out.contains("\nb.rs  health 7.7\n"), "{out}");
+    assert!(out.contains("\nb.rs  debt 3\n"), "{out}");
     assert!(out.contains("    10 lines (fail 9)\n"), "{out}");
 }
 
@@ -309,7 +309,7 @@ fn validate_lists_every_failure_whether_changed_or_not() {
         )
     };
     let failure = "
-a.rs  health 6
+a.rs  debt 4
   Long function (fail)
     a.rs:1-10  f
     10 lines (fail 9)

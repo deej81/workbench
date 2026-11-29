@@ -15,10 +15,10 @@ use crate::measures::{Health, Values};
 /// Each section's metrics, a point per commit.
 pub(super) struct Points {
     overall: Vec<Option<Summary>>,
-    overall_scores: Vec<Option<f64>>,
+    overall_debt: Vec<Option<f64>>,
     totals: Vec<(Rc<str>, Vec<Option<usize>>)>,
     by_language: Vec<Vec<Option<Summary>>>,
-    scores_by_language: Vec<Vec<Option<f64>>>,
+    debt_by_language: Vec<Vec<Option<f64>>>,
 }
 
 impl Points {
@@ -48,10 +48,10 @@ impl Points {
             .collect();
         Points {
             overall: Vec::with_capacity(commits),
-            overall_scores: Vec::with_capacity(commits),
+            overall_debt: Vec::with_capacity(commits),
             totals: plugins,
             by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
-            scores_by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
+            debt_by_language: language::ALL.iter().map(|_| Vec::new()).collect(),
         }
     }
 
@@ -65,19 +65,19 @@ impl Points {
         for (points, summary) in self.by_language.iter_mut().zip(stats::by_language(files)) {
             points.push(summary);
         }
-        let mut overall_score = WeightedScore::default();
-        let mut language_scores = vec![WeightedScore::default(); language::ALL.len()];
+        let mut overall_debt = DebtDensity::default();
+        let mut language_debt = vec![DebtDensity::default(); language::ALL.len()];
         for ((path, measures), health) in files.iter().zip(healths) {
-            overall_score.add(measures, *health);
+            overall_debt.add(measures, *health);
             let lang = language::for_path(path)
                 .and_then(|lang| language::ALL.iter().position(|l| l.name() == lang.name()));
             if let Some(i) = lang {
-                language_scores[i].add(measures, *health);
+                language_debt[i].add(measures, *health);
             }
         }
-        self.overall_scores.push(overall_score.mean());
-        for (points, score) in self.scores_by_language.iter_mut().zip(language_scores) {
-            points.push(score.mean());
+        self.overall_debt.push(overall_debt.per_thousand_lines());
+        for (points, debt) in self.debt_by_language.iter_mut().zip(language_debt) {
+            points.push(debt.per_thousand_lines());
         }
     }
 
@@ -86,12 +86,12 @@ impl Points {
         let mut languages: Vec<Section> = language::ALL
             .iter()
             .zip(self.by_language)
-            .zip(self.scores_by_language)
+            .zip(self.debt_by_language)
             .filter(|((_, points), _)| points.iter().any(Option::is_some))
-            .map(|((lang, points), scores)| Section {
+            .map(|((lang, points), debt)| Section {
                 name: lang.name(),
                 points,
-                scores,
+                debt,
                 totals: Vec::new(),
             })
             .collect();
@@ -99,7 +99,7 @@ impl Points {
         let mut sections = vec![Section {
             name: "All files",
             points: self.overall,
-            scores: self.overall_scores,
+            debt: self.overall_debt,
             totals: self.totals,
         }];
         sections.extend(languages);
@@ -107,24 +107,25 @@ impl Points {
     }
 }
 
-/// A mean score weighted by lines, so one big low-scoring file isn't hidden
-/// by many small clean ones. Unscored files are left out.
+/// Debt per 1,000 lines, so the repo's figure doesn't rise just because it
+/// grew. Files without debt worked out, as a plugin failed on them, are left
+/// out.
 #[derive(Default, Clone, Copy)]
-struct WeightedScore {
-    sum: f64,
+struct DebtDensity {
+    debt: usize,
     lines: usize,
 }
 
-impl WeightedScore {
+impl DebtDensity {
     fn add(&mut self, measures: &Measures, health: Option<&Rc<Health>>) {
-        if let Some(score) = health.and_then(|h| h.score) {
-            self.sum += score * measures.lines as f64;
+        if let Some(debt) = health.and_then(|h| h.debt) {
+            self.debt += debt;
             self.lines += measures.lines;
         }
     }
 
-    fn mean(self) -> Option<f64> {
-        (self.lines > 0).then(|| self.sum / self.lines as f64)
+    fn per_thousand_lines(self) -> Option<f64> {
+        (self.lines > 0).then(|| self.debt as f64 * 1000.0 / self.lines as f64)
     }
 }
 
@@ -149,9 +150,9 @@ mod tests {
     use super::*;
     use crate::measures::{PluginError, Reading};
 
-    fn health(score: Option<f64>, locator_uses: Option<usize>) -> Rc<Health> {
+    fn health(debt: Option<usize>, locator_uses: Option<usize>) -> Rc<Health> {
         Rc::new(Health {
-            score,
+            debt,
             readings: locator_uses
                 .map(|uses| Reading {
                     measure: "locator".into(),
@@ -180,22 +181,22 @@ mod tests {
     }
 
     #[test]
-    fn the_repo_score_weights_files_by_lines_and_leaves_out_unscored_ones() {
-        let mut score = WeightedScore::default();
-        score.add(&lines(900), Some(&health(Some(2.0), Some(0))));
-        score.add(&lines(100), Some(&health(Some(10.0), Some(0))));
-        score.add(&lines(1000), Some(&health(None, None)));
-        score.add(&lines(1000), None);
+    fn the_repo_debt_is_per_thousand_lines_leaving_out_files_without_it() {
+        let mut debt = DebtDensity::default();
+        debt.add(&lines(900), Some(&health(Some(5), Some(0))));
+        debt.add(&lines(100), Some(&health(Some(0), Some(0))));
+        debt.add(&lines(1000), Some(&health(None, None)));
+        debt.add(&lines(1000), None);
 
-        assert_eq!(score.mean(), Some(2.8));
-        assert_eq!(WeightedScore::default().mean(), None);
+        assert_eq!(debt.per_thousand_lines(), Some(5.0));
+        assert_eq!(DebtDensity::default().per_thousand_lines(), None);
     }
 
     #[test]
     fn a_plugin_total_is_unknown_where_it_failed_on_any_file() {
         let (a, b, failed) = (
-            health(Some(9.0), Some(3)),
-            health(Some(9.0), Some(4)),
+            health(Some(1), Some(3)),
+            health(Some(1), Some(4)),
             health(None, None),
         );
 

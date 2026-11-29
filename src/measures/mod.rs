@@ -17,11 +17,6 @@ pub mod history;
 pub mod plugins;
 pub mod stats;
 
-/// The most a file's score loses for each value at `fail`, from 10.
-const COST_AT_FAIL: f64 = 2.0;
-pub const BEST_SCORE: f64 = 10.0;
-const WORST_SCORE: f64 = 1.0;
-
 /// A repo's `[[measure]]` entries, ready to apply to file versions.
 pub struct Engine {
     measures: Vec<Applied>,
@@ -39,12 +34,12 @@ struct Applied {
     ignore: Option<Gitignore>,
 }
 
-/// A file version's values for each measure applying to it, and its score.
+/// A file version's values for each measure applying to it, and its debt.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Health {
-    /// `None` where a repo's own measure failed. Scoring without it would
+    /// `None` where a repo's own measure failed. Totalling without it would
     /// treat the version as if the measure found nothing.
-    pub score: Option<f64>,
+    pub debt: Option<usize>,
     pub readings: Vec<Reading>,
     pub errors: Vec<PluginError>,
 }
@@ -163,14 +158,15 @@ impl Engine {
             }));
         }
         Health {
-            score: errors.is_empty().then(|| self.score(&readings)),
+            debt: errors.is_empty().then(|| self.debt(&readings)),
             readings,
             errors,
         }
     }
 
-    pub fn score(&self, readings: &[Reading]) -> f64 {
-        let cost: f64 = readings
+    /// What `readings` cost: each value over its measure's `warn` or `fail`.
+    pub fn debt(&self, readings: &[Reading]) -> usize {
+        readings
             .iter()
             .filter_map(|reading| {
                 let measure = self.measure(&reading.measure)?;
@@ -182,8 +178,7 @@ impl Engine {
                         .sum(),
                 })
             })
-            .sum();
-        (BEST_SCORE - cost).max(WORST_SCORE)
+            .sum()
     }
 }
 
@@ -213,14 +208,16 @@ fn patterns(root: &Path, name: &str, patterns: &[String]) -> io::Result<Option<G
     builder.build().map(Some).map_err(config::in_file)
 }
 
-/// A value's cost to its file's score: none up to `warn`, then `COST_AT_FAIL`
-/// for each span from `warn` to `fail` past it.
-pub fn cost(measure: &Measure, value: usize) -> f64 {
-    if value <= measure.warn {
-        return 0.0;
+/// A value's debt: none up to `warn`, then the measure's `warn_cost`, or its
+/// `fail_cost` once over `fail`.
+pub fn cost(measure: &Measure, value: usize) -> usize {
+    if value > measure.fail {
+        measure.fail_cost
+    } else if value > measure.warn {
+        measure.warn_cost
+    } else {
+        0
     }
-    let span = (measure.fail - measure.warn).max(1);
-    COST_AT_FAIL * (value - measure.warn) as f64 / span as f64
 }
 
 /// Functions by name and which of the functions with that name it is, so
@@ -279,20 +276,19 @@ mod tests {
     }
 
     #[test]
-    fn each_value_over_warn_costs_two_points_per_span_to_fail() {
-        let engine = engine("health-score", None);
-        let score = |values: &[usize]| engine.score(&function_lines(values));
-        let rounded = |values: &[usize]| (score(values) * 10.0).round() / 10.0;
-        assert_eq!(score(&[40, 12]), 10.0);
-        assert_eq!(rounded(&[82]), 7.9);
-        assert_eq!(rounded(&[124]), 5.8);
-        assert_eq!(rounded(&[106]), 6.7);
-        assert_eq!(score(&[70, 68, 61, 60, 53, 47, 46]), 3.75);
-        assert_eq!(score(&[400]), 1.0);
+    fn each_value_over_warn_costs_warn_cost_or_over_fail_fail_cost() {
+        let engine = engine("health-debt", None);
+        let debt = |values: &[usize]| engine.debt(&function_lines(values));
+        assert_eq!(debt(&[40, 12]), 0);
+        assert_eq!(debt(&[41]), 1);
+        assert_eq!(debt(&[80]), 1);
+        assert_eq!(debt(&[81]), 3);
+        assert_eq!(debt(&[60, 100]), 4);
+        assert_eq!(debt(&[400]), 3);
     }
 
     #[test]
-    fn warn_equal_to_fail_counts_as_a_span_of_one() {
+    fn a_measure_sets_its_own_costs() {
         let config = r#"
             [[measure]]
             name = "function_lines"
@@ -300,9 +296,10 @@ mod tests {
             command = "workbench measure function-lines"
             warn = 30
             fail = 30
+            fail_cost = 5
         "#;
-        let engine = engine("health-span", Some(config));
-        assert_eq!(engine.score(&function_lines(&[31])), 8.0);
+        let engine = engine("health-costs", Some(config));
+        assert_eq!(engine.debt(&function_lines(&[30, 31, 99])), 10);
     }
 
     #[test]
@@ -339,8 +336,8 @@ mod tests {
         assert_eq!(measured("src/a.md"), ["file_lines"]);
 
         let health = evaluate(&engine, "src/a.rs", source);
-        // 3 lines is at fail for the file and two spans past warn for the function.
-        assert_eq!(health.score, Some(4.0));
+        // 3 lines is at fail for the file, so over warn, and over fail for the function.
+        assert_eq!(health.debt, Some(4));
         assert_eq!(
             health.readings[1].values,
             Values::Functions(vec![FunctionValue {
@@ -412,15 +409,15 @@ mod tests {
     #[test]
     fn an_untrusted_plugin_is_skipped() {
         let health = evaluate(&plugin_engine("health-untrusted", false), "a.cs", "a\n");
-        assert_eq!(health.score, Some(8.0));
+        assert_eq!(health.debt, Some(1));
         assert_eq!(health.readings, file_lines());
         assert!(health.errors.is_empty());
     }
 
     #[test]
-    fn a_failed_plugin_leaves_the_version_unscored() {
+    fn a_failed_plugin_leaves_the_version_without_debt() {
         let health = evaluate(&plugin_engine("health-failed", true), "a.cs", "a\n");
-        assert_eq!(health.score, None);
+        assert_eq!(health.debt, None);
         assert_eq!(health.readings, file_lines());
         assert_eq!(health.errors.len(), 1);
         assert!(

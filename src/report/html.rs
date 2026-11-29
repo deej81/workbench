@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use super::scores::{self, Cause};
+use super::debt::{self, Cause};
 use super::{PluginFailure, Report, SHOWN_FINDINGS, SHOWN_PLUGIN_ERRORS};
 use chart::chart;
 use dupes::duplication_panel;
@@ -197,7 +197,7 @@ fn tabs(findings: &[Finding]) -> String {
     html
 }
 
-/// How many versions went unscored because a repo's own measure failed, and
+/// How many versions have no debt worked out because a repo's own measure failed, and
 /// the first few, so a broken measure can be fixed.
 fn plugin_errors(failures: &[PluginFailure]) -> String {
     if failures.is_empty() {
@@ -261,7 +261,7 @@ fn metrics_panel(report: &Report) -> String {
             html.push_str(&chart(commits, &points));
             html.push_str("</div>\n");
         };
-        series("Score, weighted by lines", section.scores.clone());
+        series("Debt per 1,000 lines", section.debt.clone());
         for (measure, totals) in &section.totals {
             let values = totals.iter().map(|t| t.map(|t| t as f64)).collect();
             series(&format!("{measure}, in all files"), values);
@@ -281,7 +281,7 @@ fn shown_of(total: usize, things: &str) -> String {
 }
 
 fn causes(causes: &[Cause], changes: bool) -> String {
-    scores::describe(causes, changes)
+    debt::describe(causes, changes)
         .iter()
         .map(|line| escape(line))
         .collect::<Vec<_>>()

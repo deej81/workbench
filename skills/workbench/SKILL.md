@@ -18,7 +18,7 @@ Run `workbench check`. It compares the working tree (staged, unstaged and untrac
 A problem is a measure in `.workbench/config.toml` your changes took over its `fail` limit, or made worse where it already was:
 
 ```
-src/report/mod.rs  health 6.7 -> 5.8
+src/report/mod.rs  debt 3 -> 6
   Long function (fail)
     src/report/mod.rs:152-262  gather
     124 lines (fail 80), was 106
@@ -39,7 +39,7 @@ Warning: possible duplicate  dupes-a3f9
 
 Duplication is fine when the copies can drift apart without anything breaking, or for test setup that reads better inline. In that case leave it and tell the user why, rather than contorting the code to silence the check. If they agree, record it as reviewed (see Reviewing findings).
 
-A file's health is its score from 1 to 10 before and after your changes, lowered by every value over a `warn` limit. Function length is a function's own lines, leaving out functions nested in it, and nesting counts control flow, not indentation. Fix a failure the way its last line says, and run `check` again. Code that was over a limit before and that you didn't touch isn't reported.
+A file's debt is shown before and after your changes: each value over a measure's `warn` limit adds its `warn_cost` (1 by default), and each over `fail` adds its `fail_cost` (3) instead, so 0 means nothing is over a limit. Function length is a function's own lines, leaving out functions nested in it, and nesting counts control flow, not indentation. Fix a failure the way its last line says, and run `check` again. Code that was over a limit before and that you didn't touch isn't reported.
 
 Code your changes took over a measure's `warn` limit, or made worse where it already was, is a warning too:
 
@@ -55,10 +55,10 @@ They don't fail the check. Duplicate detection runs in `check` and layout and co
 
 ## When asked what to refactor
 
-Run `workbench report --text`. Under Metrics it gives how file length, complexity and health score moved over the last 90 days, for the whole repo and for each language, and how many commits that covers. In a slow-moving repo a handful of commits shows no trend; offer to widen `window_days` under `[hotspots]` in `.workbench/config.toml`, which sets the window for Hotspots too. Under Findings it lists:
+Run `workbench report --text`. Under Metrics it gives how file length, complexity and debt per 1,000 lines moved over the last 90 days, for the whole repo and for each language, and how many commits that covers. In a slow-moving repo a handful of commits shows no trend; offer to widen `window_days` under `[hotspots]` in `.workbench/config.toml`, which sets the window for Hotspots too. Under Findings it lists:
 
-- **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × points lost from their health score, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that cost it points. Files that are hard to work with and keep changing are where refactoring pays off most.
-- **Getting worse:** the same kinds of files, whose score fell by 0.5 or more over those 90 days, with the readings that moved it.
+- **Hotspots:** code files, and any file the repo's own measures apply to, ranked by changes in the last 90 days × their debt, leaving out files changed fewer than 3 times. `[hotspots]` in `.workbench/config.toml` can change both. Under each are the readings over limits that make up its debt. Files that are hard to work with and keep changing are where refactoring pays off most.
+- **Getting worse:** the same kinds of files, whose debt rose over those 90 days, with the readings that moved it.
 - **Duplicated code:** the largest groups of structurally identical code, as `lines × copies` followed by each copy's location and a `differs in` line. Groups spanning files come first. Where a commit whose message says "fix" changed some copies after all of them existed and not the others, a `fix missed copies` line names it and the copies it didn't change, and those groups come first of all. The report shows only the top groups; `workbench dupes` lists all of them.
 - **Same name:** private functions with the same name in several files whose code is alike enough to be copies, even when they're too short to be duplicated code. Versions that differ in structure are split by `|`, and those come first, since copies of one function that no longer match are where a rule or fix reached some places and not others. `identical` and `differs in` work as for duplicated code.
 - **Layout:** features built alike, like several games, where one lacks a file most of the others have, or each keeps the same kind of file somewhere different. `{}` in a path stands for each feature's name. `workbench layout` prints the same list.
@@ -100,7 +100,7 @@ Docs and stylesheets change often by design. For a code file, before proposing a
 
 - Read the repo's CLAUDE.md and architecture docs. Project rules can make a long file deliberate, like one process that owns every write to a resource.
 - Check whether it was already split: sibling files next to it mean the work may be done or underway.
-- Run `workbench file <path>`. Its history, peak size and score trend separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
+- Run `workbench file <path>`. Its history, peak size and debt trend separate a file that keeps growing from one that has settled. It's slow, so save it for files you're seriously considering.
 - Run `workbench measure function-lines <path>` to see which functions make it long, one per line as `name start-end lines`. Lines are a function's own, leaving out functions nested in it. `nesting-depth` gives each function's control-flow nesting the same way, and `file-lines` the file's length.
 
 ## Reviewing findings
@@ -113,7 +113,7 @@ Measures can't be reviewed. A value over a limit that's fine calls for a higher 
 
 ## Skipping paths
 
-`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for every measure (health scores and hotspots, and their part of `check` and `validate`), `ignore` in a `[[measure]]` for that one, `[tools]` for every tool, and `[tools.dupes]`, `[tools.layout]` and `[tools.coupling]` for one each. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
+`.workbench/config.toml` lists paths workbench skips: `[ignore]` for everything, `[measures]` for every measure (debt and hotspots, and their part of `check` and `validate`), `ignore` in a `[[measure]]` for that one, `[tools]` for every tool, and `[tools.dupes]`, `[tools.layout]` and `[tools.coupling]` for one each. If findings come from generated or vendored code, offer to add its path there. It only skips paths; it can't silence a pattern of code.
 
 ## Tracking a pattern
 

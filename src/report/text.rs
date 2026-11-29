@@ -2,8 +2,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::{
-    format_score, format_value, scores, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS,
-    TOP_FINDINGS,
+    debt, format_value, FileReport, PluginFailure, Report, SHOWN_PLUGIN_ERRORS, TOP_FINDINGS,
 };
 use crate::measures::stats::Summary;
 use crate::tools::coupling;
@@ -14,7 +13,7 @@ use crate::tools::reviewed::Review;
 // Enough to see the pattern and where to start; the HTML report lists them all.
 const MAX_FILES_PER_GROUP: usize = 5;
 // Enough to see which way a file is going; the HTML report charts them all.
-const TREND_SCORES: usize = 8;
+const TREND_DEBTS: usize = 8;
 /// What the numbers in each line `coupling` writes are.
 pub const COUPLING_KEY: &str = "(commits together, and their share of the less-changed side's; a directory stands for the files listed with it, each with its commits together)";
 
@@ -89,9 +88,14 @@ fn metrics(text: &mut String, report: &Report) {
             let label = metric.text_label;
             let _ = writeln!(text, "{label:<18}{} → {}", value(first), value(now));
         }
-        if let Some((first, now)) = ends(&section.scores[start..]) {
-            let now = now.map_or("unscored".to_string(), format_score);
-            let _ = writeln!(text, "{:<18}{} → {now}", "score", format_score(first));
+        if let Some((first, now)) = ends(&section.debt[start..]) {
+            let now = now.map_or("unknown".to_string(), format_value);
+            let _ = writeln!(
+                text,
+                "{:<18}{} → {now}",
+                "debt per 1k lines",
+                format_value(first)
+            );
         }
         for (measure, totals) in &section.totals {
             if let Some((first, now)) = ends(&totals[start..]) {
@@ -107,21 +111,21 @@ fn hotspots(text: &mut String, report: &Report) {
     if !hotspots.is_empty() {
         let _ = writeln!(
             text,
-            "\n### Hotspots: changes × points lost in the last {} days, for files changed at least {} times\n  score  health  changes  path",
+            "\n### Hotspots: changes × debt in the last {} days, for files changed at least {} times\n  priority  debt  changes  path",
             report.hotspot_config.window_days,
             report.hotspot_config.min_changes
         );
         for hotspot in hotspots.iter().take(TOP_FINDINGS) {
             let _ = writeln!(
                 text,
-                "{:>7}{:>8}{:>9}  {}",
-                format_score(hotspot.score()),
-                format_score(hotspot.health),
+                "{:>10}{:>6}{:>9}  {}",
+                hotspot.priority(),
+                hotspot.debt,
                 hotspot.changes,
                 hotspot.path.display()
             );
-            for line in scores::describe(&hotspot.causes, false) {
-                let _ = writeln!(text, "{:26}{line}", "");
+            for line in debt::describe(&hotspot.causes, false) {
+                let _ = writeln!(text, "{:27}{line}", "");
             }
         }
         if hotspots.len() > TOP_FINDINGS {
@@ -142,13 +146,13 @@ fn getting_worse(text: &mut String, report: &Report) {
             let _ = writeln!(
                 text,
                 "{:>6}  {}  {} → {}  in {} commit{plural}",
-                format!("{:.1}", trend.change()),
+                format!("{:+}", trend.change()),
                 trend.path.display(),
-                format_score(trend.from),
-                format_score(trend.to),
+                trend.from,
+                trend.to,
                 trend.commits
             );
-            for line in scores::describe(&trend.causes, true) {
+            for line in debt::describe(&trend.causes, true) {
                 let _ = writeln!(text, "{:8}{line}", "");
             }
         }
@@ -263,12 +267,12 @@ pub fn file(report: &Report, file: &FileReport) -> String {
     if let Some(rank) = file.rank {
         let _ = writeln!(
             text,
-            "hotspot     #{rank} of {}, score {}",
+            "hotspot     #{rank} of {}, priority {}",
             report.hotspots.len(),
-            format_score(report.hotspots[rank - 1].score())
+            report.hotspots[rank - 1].priority()
         );
     }
-    score_history(&mut text, report, file);
+    debt_history(&mut text, report, file);
     history(&mut text, report, file);
     dupes(&mut text, file.dupes.iter().copied(), None);
     plugin_errors(
@@ -297,53 +301,50 @@ fn history(text: &mut String, report: &Report, file: &FileReport) {
     }
 }
 
-/// The file's score now, its lowest and trend, and what costs it points.
-fn score_history(text: &mut String, report: &Report, file: &FileReport) {
+/// The file's debt now, its highest and trend, and what makes it up.
+fn debt_history(text: &mut String, report: &Report, file: &FileReport) {
     let Some(health) = file.health() else {
         return;
     };
-    let now = health.score.map_or("unscored".to_string(), format_score);
-    match file.lowest() {
-        Some((version, lowest)) => {
+    let now = health
+        .debt
+        .map_or("unknown".to_string(), |debt| debt.to_string());
+    match file.highest() {
+        Some((version, highest)) => {
             let commit = &report.commits[version.commit];
             let _ = writeln!(
                 text,
-                "score       {now}, lowest {} on {} ({})",
-                format_score(lowest),
+                "debt        {now}, highest {highest} on {} ({})",
                 commit.date,
                 &commit.id[..7]
             );
         }
         None => {
-            let _ = writeln!(text, "score       {now}");
+            let _ = writeln!(text, "debt        {now}");
         }
     }
-    score_trend(text, file);
+    debt_trend(text, file);
     let mut label = "over limits";
-    for line in scores::describe(&report.over_limits(health), false) {
+    for line in debt::describe(&report.over_limits(health), false) {
         let _ = writeln!(text, "{label:<12}{line}");
         label = "";
     }
 }
 
-fn score_trend(text: &mut String, file: &FileReport) {
-    // As shown, so a run of scores that only differ past the decimal is one.
-    let mut trend: Vec<String> = file
-        .scores()
-        .map(|(_, score)| format_score(score))
-        .collect();
+fn debt_trend(text: &mut String, file: &FileReport) {
+    let mut trend: Vec<String> = file.debts().map(|(_, debt)| debt.to_string()).collect();
     trend.dedup();
-    let shown = &trend[trend.len().saturating_sub(TREND_SCORES)..];
-    let cut = if trend.len() > TREND_SCORES {
+    let shown = &trend[trend.len().saturating_sub(TREND_DEBTS)..];
+    let cut = if trend.len() > TREND_DEBTS {
         "… "
     } else {
         ""
     };
-    let versions = file.scores().count();
+    let versions = file.debts().count();
     let plural = if versions == 1 { "" } else { "s" };
     let _ = writeln!(
         text,
-        "trend       {cut}{} over {versions} scored version{plural}",
+        "trend       {cut}{} over {versions} version{plural}",
         shown.join(" → ")
     );
 }
@@ -460,7 +461,7 @@ fn namesake_copies(namesake: &Namesakes) -> String {
     line
 }
 
-/// How many versions went unscored because a repo's own measure failed, and
+/// How many versions have no debt worked out because a repo's own measure failed, and
 /// the first few, so a broken measure can be fixed.
 fn plugin_errors(text: &mut String, failures: &[PluginFailure]) {
     if failures.is_empty() {

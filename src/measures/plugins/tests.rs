@@ -23,6 +23,8 @@ fn measures(commands: &[&str]) -> BTreeMap<String, Measure> {
                 ignore: Vec::new(),
                 warn: 0,
                 fail: 0,
+                warn_cost: 1,
+                fail_cost: 3,
             };
             (format!("m{i}"), measure)
         })
@@ -285,6 +287,8 @@ fn trust_is_per_repo_and_skips_built_ins() {
             ignore: Vec::new(),
             warn: 0,
             fail: 0,
+            warn_cost: 1,
+            fail_cost: 3,
         },
     );
     let mut trust = Trust::load_from(trust_file.clone()).unwrap();

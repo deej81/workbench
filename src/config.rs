@@ -33,6 +33,11 @@ pub const DEFAULT_FILE: &str = include_str!("default_config.toml");
 /// The measures `workbench measure` runs itself, by the name it takes.
 pub const BUILT_IN_MEASURES: [&str; 3] = ["function-lines", "nesting-depth", "file-lines"];
 
+/// The debt a reading over a measure's `warn`, and over its `fail`, adds where the
+/// measure doesn't set its own.
+pub const DEFAULT_WARN_COST: usize = 1;
+pub const DEFAULT_FAIL_COST: usize = 3;
+
 /// Gitignore-style patterns for the paths a command skips: those `[ignore]`
 /// lists, then the `ignore` list of each of `sections`, like `tools.dupes`.
 pub fn ignored(root: &Path, sections: &[&str]) -> io::Result<Vec<String>> {
@@ -75,6 +80,10 @@ pub struct Measure {
     pub ignore: Vec<String>,
     pub warn: usize,
     pub fail: usize,
+    /// The debt a reading over `warn` adds to its file.
+    pub warn_cost: usize,
+    /// The debt a reading over `fail` adds, in place of `warn_cost`.
+    pub fail_cost: usize,
 }
 
 /// Each `[[measure]]`, by name. A repo that lists any replaces the defaults
@@ -107,7 +116,15 @@ pub fn measures(root: &Path) -> io::Result<BTreeMap<String, Measure>> {
 fn measure(name: &str, entry: &Table) -> io::Result<Measure> {
     let err = |detail: String| in_file(format!("[[measure]] {name} {detail}"));
     let settings = [
-        "name", "about", "command", "paths", "ignore", "warn", "fail",
+        "name",
+        "about",
+        "command",
+        "paths",
+        "ignore",
+        "warn",
+        "fail",
+        "warn_cost",
+        "fail_cost",
     ];
     if let Some(key) = entry.keys().find(|key| !settings.contains(&key.as_str())) {
         return Err(err(format!("has no setting {key}")));
@@ -124,6 +141,12 @@ fn measure(name: &str, entry: &Table) -> io::Result<Measure> {
     };
     let level = |key: &str| {
         whole_number(get(key)?).ok_or_else(|| err(format!("{key} must be a whole number")))
+    };
+    let cost = |key: &str, default: usize| match entry.get(key) {
+        Some(value) => {
+            whole_number(value).ok_or_else(|| err(format!("{key} must be a whole number")))
+        }
+        None => Ok(default),
     };
     let command = text("command")?;
     let command = match command.strip_prefix("workbench measure ") {
@@ -146,6 +169,8 @@ fn measure(name: &str, entry: &Table) -> io::Result<Measure> {
         ignore: list("ignore")?,
         warn: level("warn")?,
         fail: level("fail")?,
+        warn_cost: cost("warn_cost", DEFAULT_WARN_COST)?,
+        fail_cost: cost("fail_cost", DEFAULT_FAIL_COST)?,
     };
     if measure.warn > measure.fail {
         return Err(err("warn must be no more than fail".to_string()));
@@ -332,6 +357,8 @@ mod tests {
                         ignore: Vec::new(),
                         warn: 30,
                         fail: 30,
+                        warn_cost: 1,
+                        fail_cost: 3,
                     }
                 ),
                 (
@@ -343,6 +370,8 @@ mod tests {
                         ignore: Vec::new(),
                         warn: 0,
                         fail: 5,
+                        warn_cost: 1,
+                        fail_cost: 3,
                     }
                 ),
             ])

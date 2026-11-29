@@ -9,18 +9,18 @@ use crate::language;
 use crate::measures::built_in::Measures;
 use crate::measures::history::{History, Version};
 use crate::measures::stats::Summary;
-use crate::measures::{Health, PluginError, BEST_SCORE};
+use crate::measures::{Health, PluginError};
+use crate::tools;
 use crate::tools::coupling;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
-use crate::tools;
+use debt::{Cause, Trend, MIN_DEBT_CHANGE};
 use points::Points;
-use scores::{Cause, Trend, MIN_SCORE_CHANGE};
 
 mod copies;
+pub mod debt;
 pub mod html;
 mod points;
-pub mod scores;
 pub mod text;
 
 /// Findings the text report lists of each kind, to keep agents' token cost down.
@@ -96,12 +96,12 @@ pub struct Report {
     pub sections: Vec<Section>,
     pub hotspot_config: config::Hotspots,
     /// Every file at HEAD changed in the window at least `min_changes` times,
-    /// that has lost points, highest score first.
+    /// that has debt, highest priority first.
     pub hotspots: Vec<Hotspot>,
-    /// Listed files whose score fell by at least `MIN_SCORE_CHANGE` over the
+    /// Listed files whose debt rose by at least `MIN_DEBT_CHANGE` over the
     /// window, most first.
     pub getting_worse: Vec<Trend>,
-    /// Listed files whose score rose by at least `MIN_SCORE_CHANGE` over the
+    /// Listed files whose debt fell by at least `MIN_DEBT_CHANGE` over the
     /// window, most first.
     pub getting_better: Vec<Trend>,
     pub groups: Vec<Group>,
@@ -124,8 +124,9 @@ pub struct Section {
     pub name: &'static str,
     /// One per commit, `None` where the section had no files.
     pub points: Vec<Option<Summary>>,
-    /// One per commit, `None` where no file was scored.
-    pub scores: Vec<Option<f64>>,
+    /// Debt per 1,000 lines, one per commit, `None` where no file had debt
+    /// worked out.
+    pub debt: Vec<Option<f64>>,
     /// Each plugin measure's per-file values summed, one per commit. Only for
     /// all files, as plugins usually target one language anyway.
     pub totals: Vec<(Rc<str>, Vec<Option<usize>>)>,
@@ -134,20 +135,21 @@ pub struct Section {
 #[derive(Clone)]
 pub struct Hotspot {
     pub path: PathBuf,
-    /// The file's score now.
-    pub health: f64,
+    /// The file's debt now.
+    pub debt: usize,
     pub changes: usize,
-    /// The readings that lost it points.
+    /// The readings that make up its debt.
     pub causes: Vec<Cause>,
 }
 
 impl Hotspot {
-    pub fn score(&self) -> f64 {
-        self.changes as f64 * (BEST_SCORE - self.health)
+    /// Changes × debt: code that's hard to work with and keeps changing.
+    pub fn priority(&self) -> usize {
+        self.changes * self.debt
     }
 }
 
-/// A repo's own measure that failed on a file version, which is left unscored.
+/// A repo's own measure that failed on a file version, which is left without debt.
 pub struct PluginFailure<'a> {
     /// Where the version was first seen.
     pub commit: &'a Commit,
@@ -183,19 +185,19 @@ impl FileReport<'_> {
             .unwrap_or(0)
     }
 
-    /// Each scored version's score, oldest first.
-    pub fn scores(&self) -> impl Iterator<Item = (&Version, f64)> {
+    /// Each version's debt, oldest first, leaving out those a plugin failed on.
+    pub fn debts(&self) -> impl Iterator<Item = (&Version, usize)> {
         self.versions
             .iter()
-            .filter_map(|v| Some((v, v.health.as_ref()?.score?)))
+            .filter_map(|v| Some((v, v.health.as_ref()?.debt?)))
     }
 
-    /// The lowest score, at its first version to have it.
-    pub fn lowest(&self) -> Option<(&Version, f64)> {
-        self.scores()
-            .fold(None, |lowest, (version, score)| match lowest {
-                Some((_, low)) if low <= score => lowest,
-                _ => Some((version, score)),
+    /// The highest debt, at its first version to have it.
+    pub fn highest(&self) -> Option<(&Version, usize)> {
+        self.debts()
+            .fold(None, |highest, (version, debt)| match highest {
+                Some((_, high)) if high >= debt => highest,
+                _ => Some((version, debt)),
             })
     }
 
@@ -285,19 +287,19 @@ fn hotspots(
                 .get(&path)
                 .filter(|&&changes| changes >= config.min_changes)?;
             let health = versions.get(&path)?.last()?.health.as_ref()?;
-            let score = health.score.filter(|&score| score < BEST_SCORE)?;
+            let debt = health.debt.filter(|&debt| debt > 0)?;
             Some(Hotspot {
-                causes: scores::over_limits(health, measures),
+                causes: debt::over_limits(health, measures),
                 path,
-                health: score,
+                debt,
                 changes,
             })
         })
         .collect();
     // Ties are broken by path so the order is deterministic.
     hotspots.sort_by(|a, b| {
-        b.score()
-            .total_cmp(&a.score())
+        b.priority()
+            .cmp(&a.priority())
             .then_with(|| a.path.cmp(&b.path))
     });
     hotspots
@@ -310,12 +312,12 @@ fn trends(
     measures: &BTreeMap<String, Measure>,
 ) -> (Vec<Trend>, Vec<Trend>) {
     let (mut getting_worse, mut getting_better): (Vec<Trend>, Vec<Trend>) =
-        scores::trends(versions, first_in_window, measures)
+        debt::trends(versions, first_in_window, measures)
             .into_iter()
-            .filter(|trend| trend.change().abs() >= MIN_SCORE_CHANGE)
-            .partition(|trend| trend.change() < 0.0);
-    getting_worse.sort_by(|a, b| a.change().total_cmp(&b.change()));
-    getting_better.sort_by(|a, b| b.change().total_cmp(&a.change()));
+            .filter(|trend| trend.change().unsigned_abs() as usize >= MIN_DEBT_CHANGE)
+            .partition(|trend| trend.change() > 0);
+    getting_worse.sort_by_key(|trend| std::cmp::Reverse(trend.change()));
+    getting_better.sort_by_key(|trend| trend.change());
     (getting_worse, getting_better)
 }
 
@@ -393,9 +395,9 @@ impl Report {
         })
     }
 
-    /// The readings costing `health` points, most first.
+    /// The readings adding to `health`'s debt, most first.
     pub fn over_limits(&self, health: &Health) -> Vec<Cause> {
-        scores::over_limits(health, &self.measures)
+        debt::over_limits(health, &self.measures)
     }
 
     /// The code of up to `SHOWN_COPIES` of the group's copies, in copy order.
@@ -405,14 +407,14 @@ impl Report {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// Hotspots in files that are `scores::listed`.
+    /// Hotspots in files that are `debt::listed`.
     pub fn listed_hotspots(&self) -> impl Iterator<Item = &Hotspot> {
         self.hotspots.iter().filter(|h| {
             let health = self
                 .versions
                 .get(&h.path)
                 .and_then(|v| v.last()?.health.as_deref());
-            scores::listed(&h.path, health, &self.measures)
+            debt::listed(&h.path, health, &self.measures)
         })
     }
 
@@ -450,10 +452,4 @@ pub fn format_value(value: f64) -> String {
     } else {
         format!("{value:.1}")
     }
-}
-
-/// Always to one decimal, so scores line up and 6.0 doesn't read as rounder
-/// than 5.9.
-pub fn format_score(score: f64) -> String {
-    format!("{score:.1}")
 }

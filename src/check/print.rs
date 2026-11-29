@@ -168,16 +168,15 @@ fn print_coupling(pairs: &[coupling::Pair]) {
     println!("  Some files are expected to change together, like a list of commands with each command. If these hold one concept that belongs together, move it into one place; if not, leave them.");
 }
 
-/// A file's failures under its health before and after, which the warnings
+/// A file's failures under its debt before and after, which the warnings
 /// that follow leave out, to keep them short.
 fn print_failing(file: &FileHealth) {
-    let after = report::format_value(file.after);
-    let scores = match file.before {
-        Some(before) => format!("{} -> {after}", report::format_value(before)),
-        None => after,
+    let debt = match file.before {
+        Some(before) => format!("{before} -> {}", file.after),
+        None => file.after.to_string(),
     };
     println!();
-    println!("{}  health {scores}", file.path.display());
+    println!("{}  debt {debt}", file.path.display());
     for finding in file.findings.iter().filter(|f| f.level == Level::Fail) {
         let (label, _, advice) = describe(finding);
         println!("  {label} (fail)");
