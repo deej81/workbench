@@ -22,6 +22,7 @@
           # Fixture tests need the cloned repos in fixtures/, which aren't tracked
           # so the build can't see them. They run through `just test` instead.
           cargoTestFlags = [ "--bins" ];
+          meta.license = pkgs.lib.licenses.mit;
         };
 
         devShells.default = pkgs.mkShell {

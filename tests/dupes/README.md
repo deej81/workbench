@@ -13,3 +13,9 @@ To add a case, make a folder named after what the files share, put each one in
 its own file with the language's extension, and say why it is or isn't worth
 merging in a comment at the top of the first file. Comments don't affect
 detection.
+
+Some cases are cut down from code in the fixture repos:
+[ripgrep](https://github.com/BurntSushi/ripgrep) (MIT or Unlicense),
+[zod](https://github.com/colinhacks/zod) (MIT) and
+[Plug](https://github.com/elixir-plug/plug) (Apache 2.0). Their copyright stays
+with their authors.

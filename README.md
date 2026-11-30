@@ -54,7 +54,6 @@ Beyond `check` and `validate`, two commands help you explore:
 - `workbench report`: an HTML report of measures over time, hotspots, and each tool's findings. `--text` gives a compact version for agents.
 - `workbench file <path>`: everything workbench knows about one file.
 
-
 ## Installation
 
 ### From a clone
@@ -88,8 +87,7 @@ packages = [ inputs.workbench.packages.${system}.default ];
 
 However it's installed, `workbench init --skill` installs the agent skill in a repo.
 
-
-### Language support
+## Language support
 
 Workbench detects the languages in a repo and uses a strategy for each: how to parse it into functions, what counts as nesting, and which files are tests.
 
@@ -99,18 +97,18 @@ Workbench detects the languages in a repo and uses a strategy for each: how to p
 
 Layout and coupling work from paths and history alone, so they cover files in any language.
 
-### Output
+## Output
 
 - **Humans:** `workbench report` writes an HTML report in the order this README introduces things. An overview first: failures, warnings and tool findings at HEAD, much as `validate --warn` counts them, the repo's debt per 1,000 lines and how it moved, and the top hotspots. Then debt: hotspots, and the files whose debt rose or fell most. Then each measure, with its limits, how many readings are over them, and its worst readings. Then each tool's findings, with their review ids. Repo statistics come last. Each listed file gets a page with its debt history and readings over limits.
 - **Agents:** `workbench report --text` gives the same in compact text, and a skill describes how to run workbench and read its output. The key use is checking the current diff before committing, so problems are caught while the agent is still working.
 
-### Configuration
+## Configuration
 
 `.workbench/config.toml`, written by `init` and committed so the whole team shares it, lists paths to skip: for everything, for every measure, for every tool, and for each tool on its own, where duplicate detection skips tests, benchmarks and migrations by default, and coupling skips docs and tests. Each tool also sets whether `check` and `validate` run it: duplicate detection by default, and layout and coupling not, as a feature missing a file is often deliberate and some files are expected to change together. Coupling in `check` is that of the files the changes touch, whether or not they added to it. Patterns are gitignore-style. Keeping them here rather than in a `.ignore` file means ripgrep still searches those paths.
 
 It also sets the hotspot window and the fewest changes that count as churn, and lists measures of each file, each with `warn` and `fail` levels: the most it allows before warning, and before failing. Each can also set `warn_cost` and `fail_cost`, the debt a reading over each level adds, 1 and 3 by default. Function length, nesting depth and file length are built in, and a repo can add its own as a command given a file's path that prints a number, optionally limited to some `paths` and skipping some `ignore`. `workbench check` fails on values your changes took over `fail`, and `workbench validate` on any. A section left out keeps its defaults, as does a setting left out of its section. A repo that lists any measures replaces the defaults, so one it leaves out is off.
 
-#### Writing a plugin
+### Writing a plugin
 
 A plugin is a `[[measure]]` whose command isn't one of workbench's own: it's given a file and prints one whole number. For example, to stop new uses of a service locator in C# while it's replaced:
 
@@ -130,7 +128,7 @@ fail_cost = 1   # any use fails check, but adds little debt while it's burned do
 - Printing anything but one whole number, exiting non-zero, or taking over 10 seconds is an error naming the measure and the file, never a silent 0. `grep -c` exits 1 when it finds nothing, hence the `|| true` above.
 - Plugins run code from the repo, so workbench skips them, naming each, until you've reviewed them and run `workbench trust`. `workbench trust` shows each command and the files it covers: those the command names, and everything in `.workbench/measures/`, since one script can call another. Changing any of them needs trusting again. Trust is recorded outside the repo, in `$XDG_STATE_HOME/workbench/trusted` (`~/.local/state` by default), so a repo can't trust itself.
 
-#### Reviewed findings
+### Reviewed findings
 
 `.workbench/reviewed.toml`, also committed, lists the tool findings reviewed as fine. `workbench review` writes it, replacing any earlier review of the same finding. Each entry has the tool, the fields saying what the finding is about, a hash of what was reviewed, and the reason:
 
@@ -164,3 +162,11 @@ None of this is built yet.
 - **Escape hatches.** Count and list the places code opts out of its language's safety checks, such as `unsafe` in Rust, `any` and `@ts-ignore` in TypeScript, or `String.to_atom` on user input in Elixir. Each language strategy defines its own list. These are sometimes justified, but should be rare and deliberate.
 - **Inconsistent conventions.** Find concerns handled in several different ways across the codebase, such as error handling or naming. Common when code is generated piecemeal.
 - **Semantic duplicates.** Find code that does the same thing but is written differently, which `workbench dupes` misses since it matches structure. Needs access to an embedding model.
+
+## Development
+
+`just test` clones the fixture repos in `fixtures.txt` at their pinned commits, then runs the tests. `just check` runs rustfmt and clippy.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
