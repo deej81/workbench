@@ -93,7 +93,11 @@ However it's installed, `workbench init --skill` installs the agent skill in a r
 
 Workbench detects the languages in a repo and uses a strategy for each: how to parse it into functions, what counts as nesting, and which files are tests.
 
-[list current language support]
+- **Rust, TypeScript, JavaScript and Elixir** are parsed with tree-sitter, so they get every built-in measure and duplicate detection.
+- **Shell** gets file length only, as it has no parser yet.
+- **CSS and Markdown** get file length only, and are left out of hotspots and debt trends, as they change often by design.
+
+Layout and coupling work from paths and history alone, so they cover files in any language.
 
 ### Output
 
@@ -159,20 +163,4 @@ None of this is built yet.
 - **Redundant comments.** Find comments that just restate what the code does. They add noise and drift out of date, and are especially common in AI-generated code. Comments should explain *why* the code is the way it is, never *what* it does.
 - **Escape hatches.** Count and list the places code opts out of its language's safety checks, such as `unsafe` in Rust, `any` and `@ts-ignore` in TypeScript, or `String.to_atom` on user input in Elixir. Each language strategy defines its own list. These are sometimes justified, but should be rare and deliberate.
 - **Inconsistent conventions.** Find concerns handled in several different ways across the codebase, such as error handling or naming. Common when code is generated piecemeal.
-
-### Storing readings
-
-Readings will be stored in a local SQLite database (`.workbench/metrics.db`, gitignored) rather than a committed file, so history can be backfilled and nothing clutters diffs.
-
-- Results are cached per file version (git blob), so each commit only analyses the files it changed.
-- Each measure has a version number. When workbench adds or changes one, the missing or outdated readings are recomputed.
-
-## Open questions
-
-- **Onboarding.** Some measures work out of the box, from the source and git history alone. Others need an agent, guided by the skill, to set up per-repo scripts. How these fit into one onboarding flow is still open.
-- **Feature flag state.** Workbench can't see production, so it can't tell whether a flag is still toggled there. Is flag age in the code a good enough proxy?
-- **Trust in CI/CD.** Plugin measures only run once `workbench trust` has recorded them in a user-level file, which a fresh CI runner doesn't have, so CI skips them with only a notice on stderr. CI already runs the repo's own code, so it may be fine to trust the checked-out config there, through a flag or an environment variable. But builds of pull requests from forks shouldn't run commands a contributor added.
-- **Secrets.** Embeddings may need an API token (e.g. OpenRouter). Where should it live: the system keyring, an environment variable, or something else?
-- **Feathers' refactorings.** Could workbench point at targets for the techniques in Michael Feathers' *Working Effectively with Legacy Code*? Raised while reviewing gizmo's report, when `db.rs` turned out to be a catch-all. Ideas: cluster functions by the SQL tables they touch to suggest an Extract Class, list calls to the clock, environment or new clients as seams, flag big functions that keep growing as places to sprout, and pair untested hotspots with characterization tests.
-
-See [docs/prior-art.md](docs/prior-art.md) for research into similar tools.
+- **Semantic duplicates.** Find code that does the same thing but is written differently, which `workbench dupes` misses since it matches structure. Needs access to an embedding model.
