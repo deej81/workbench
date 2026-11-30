@@ -136,7 +136,7 @@ fn check_lists_coupling_of_the_files_it_touches_once_turned_on() {
     fs::write(dir.join("src/other.rs"), "").unwrap();
     assert_eq!(
         workbench(&dir, &["check"]),
-        "No problems introduced since HEAD.\n"
+        "No failures introduced since HEAD.\n"
     );
 
     fs::write(dir.join("web/invoice.ts"), "rewritten\n").unwrap();

@@ -18,7 +18,7 @@ fn check(dir: &Path, args: &[&str]) -> (i32, String) {
     (output.status.code().unwrap(), stdout)
 }
 
-const CLEAN: (i32, &str) = (0, "No problems introduced since HEAD.\n");
+const CLEAN: (i32, &str) = (0, "No failures introduced since HEAD.\n");
 
 #[test]
 fn clean_tree_reports_nothing() {
@@ -42,7 +42,7 @@ fn warns_of_a_new_untracked_copy() {
     assert_eq!(
         out,
         "\
-No problems introduced since HEAD.
+No failures introduced since HEAD.
 
 Warning: possible duplicate  dupes-7a86
   new       b.rs:1-13
@@ -100,7 +100,7 @@ fn compares_against_an_earlier_base() {
     assert_eq!(code, 0);
     assert!(
         out.starts_with(
-            "No problems introduced since HEAD~1.\n\nWarning: possible duplicate  dupes-7a86\n"
+            "No failures introduced since HEAD~1.\n\nWarning: possible duplicate  dupes-7a86\n"
         ),
         "{out}"
     );
@@ -163,7 +163,7 @@ fn fails_a_function_taken_over_fail_and_leaves_untouched_ones() {
         (
             1,
             "\
-1 problem introduced since HEAD
+1 failure introduced since HEAD
 
 a.rs  debt 2 -> 4
   Long function (fail)
@@ -190,7 +190,7 @@ fn warns_of_code_over_warn_or_made_worse_and_passes() {
         (
             0,
             "\
-No problems introduced since HEAD.
+No failures introduced since HEAD.
 
 Warning: long function
   a.rs:1-9  g

@@ -4,7 +4,7 @@ pub const PRIMER: &str = "\
 workbench: code quality metrics and refactoring insights for this repo
 
   workbench init [--skill]       set up .workbench/, and optionally the agent skill
-  workbench check [--base REV]   list problems your uncommitted changes introduced
+  workbench check [--base REV]   list failures your uncommitted changes introduced
   workbench validate [--warn]    list every value over a measure's fail limit
   workbench dupes                list duplicated code
   workbench layout               list features laid out unlike their siblings
@@ -30,7 +30,7 @@ workbench init [--skill]: set up .workbench/, and optionally the agent skill
         }
         "check" => {
             "\
-workbench check [--base REV]: list problems your uncommitted changes introduced
+workbench check [--base REV]: list failures your uncommitted changes introduced
 
   --base REV  compare with REV instead of HEAD, e.g. main to check a whole branch
 "

@@ -9,13 +9,13 @@ description: Check code quality in this repo with the workbench CLI, which finds
 
 ## After making changes, before committing
 
-Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only problems your changes introduced, not ones that were already there. It can't see what you've already committed, so on a branch, or after committing as you go, run `workbench check --base main` before you merge or hand the work over. Otherwise problems from earlier commits slip through.
+Run `workbench check`. It compares the working tree (staged, unstaged and untracked files) with `HEAD` and reports only failures and warnings your changes introduced, not ones that were already there. It can't see what you've already committed, so on a branch, or after committing as you go, run `workbench check --base main` before you merge or hand the work over. Otherwise failures from earlier commits slip through.
 
-- Exit 0: no problems introduced. There may still be warnings, listed on stdout, which deserve a look too.
-- Exit 1: problems found, listed on stdout.
+- Exit 0: no failures introduced. There may still be warnings, listed on stdout, which deserve a look too.
+- Exit 1: failures found, listed on stdout.
 - Exit 2: workbench couldn't run, such as a bad `--base` or a plugin measure that failed. The error is on stderr.
 
-A problem is a measure in `.workbench/config.toml` your changes took over its `fail` limit, or made worse where it already was:
+A failure is a measure in `.workbench/config.toml` your changes took over its `fail` limit, or made worse where it already was:
 
 ```
 src/report/mod.rs  debt 3 -> 6
@@ -25,7 +25,7 @@ src/report/mod.rs  debt 3 -> 6
     Split it into steps that each have a name.
 ```
 
-Warnings follow the problems. Code your changes added that may duplicate other code is one, never a problem, since duplicate detection finds code alike in structure and can't tell a copy from a coincidence, or a deliberate copy from a mistake:
+Warnings follow the failures. Code your changes added that may duplicate other code is one, never a failure, since duplicate detection finds code alike in structure and can't tell a copy from a coincidence, or a deliberate copy from a mistake:
 
 ```
 Warning: possible duplicate  dupes-a3f9

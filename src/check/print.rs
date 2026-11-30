@@ -19,12 +19,12 @@ pub fn print(root: &Path, base: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let problems = found.failures();
-    if problems == 0 {
-        println!("No problems introduced since {base}.");
+    let failures = found.failures();
+    if failures == 0 {
+        println!("No failures introduced since {base}.");
     } else {
-        let plural = if problems == 1 { "" } else { "s" };
-        println!("{problems} problem{plural} introduced since {base}");
+        let plural = if failures == 1 { "" } else { "s" };
+        println!("{failures} failure{plural} introduced since {base}");
     }
     print_found(&found)
 }

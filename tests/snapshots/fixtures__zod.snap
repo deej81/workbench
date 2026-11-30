@@ -5,7 +5,7 @@ expression: "run_on_fixture(\"zod\", &[])"
 workbench: code quality metrics and refactoring insights for this repo
 
   workbench init [--skill]       set up .workbench/, and optionally the agent skill
-  workbench check [--base REV]   list problems your uncommitted changes introduced
+  workbench check [--base REV]   list failures your uncommitted changes introduced
   workbench validate [--warn]    list every value over a measure's fail limit
   workbench dupes                list duplicated code
   workbench layout               list features laid out unlike their siblings

@@ -4,7 +4,7 @@ Workbench is a Rust CLI that runs in a git repo measuring basic code quality met
 
 Day to day you'll use two commands:
 
-- `workbench check` looks only at your outstanding changes: the problems they introduce compared with the last commit, or with `--base <rev>`, a branch. Run it before committing. Problems already in the repo that your changes didn't touch aren't reported, so you can adopt workbench without fixing everything first.
+- `workbench check` looks only at your outstanding changes: the failures and warnings they introduce compared with the last commit, or with `--base <rev>`, a branch. Run it before committing. Failures and warnings already in the repo that your changes didn't touch aren't reported, so you can adopt workbench without fixing everything first.
 - `workbench validate` gives you the full status: every failure in the repo, changed or not, and with `--warn`, every warning too. Run it in CI once the repo is clean, to keep it that way.
 
 Both report on two kinds of thing: measures and tools.
@@ -100,7 +100,7 @@ Layout and coupling work from paths and history alone, so they cover files in an
 ## Output
 
 - **Humans:** `workbench report` writes an HTML report in the order this README introduces things. An overview first: failures, warnings and tool findings at HEAD, much as `validate --warn` counts them, the repo's debt per 1,000 lines and how it moved, and the top hotspots. Then debt: hotspots, and the files whose debt rose or fell most. Then each measure, with its limits, how many readings are over them, and its worst readings. Then each tool's findings, with their review ids. Repo statistics come last. Each listed file gets a page with its debt history and readings over limits.
-- **Agents:** `workbench report --text` gives the same in compact text, and a skill describes how to run workbench and read its output. The key use is checking the current diff before committing, so problems are caught while the agent is still working.
+- **Agents:** `workbench report --text` gives the same in compact text, and a skill describes how to run workbench and read its output. The key use is checking the current diff before committing, so failures are caught while the agent is still working.
 
 ## Configuration
 

@@ -77,7 +77,7 @@ fn run(root: &Path, cwd: &Path, args: &[&str]) -> ExitCode {
         ["trust"] => run_trust(root),
         ["check"] => check::print(root, "HEAD"),
         ["check", "--base", base] => check::print(root, base),
-        // 1 means problems were found, so a usage error mustn't look like one.
+        // 1 means failures were found, so a usage error mustn't look like one.
         ["check", ..] => {
             eprint!("{PRIMER}");
             ExitCode::from(2)

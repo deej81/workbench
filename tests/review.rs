@@ -97,7 +97,7 @@ fn check_leaves_out_a_reviewed_copy() {
     let (code, out, _) = workbench(&dir, &["check"]);
     assert_eq!(
         (code, out.as_str()),
-        (0, "No problems introduced since HEAD.\n")
+        (0, "No failures introduced since HEAD.\n")
     );
 }
 
