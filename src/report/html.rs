@@ -115,6 +115,25 @@ struct Tab {
     panel: String,
 }
 
+impl Tab {
+    fn new(id: &'static str, label: &'static str, count: Option<usize>, panel: String) -> Self {
+        Tab {
+            id,
+            label,
+            count,
+            group: None,
+            panel,
+        }
+    }
+
+    fn starting_group(self, group: &'static str) -> Self {
+        Tab {
+            group: Some(group),
+            ..self
+        }
+    }
+}
+
 fn render(report: &Report, links: &Links) -> String {
     let name = escape(&report.name);
     let commits = &report.commits;
@@ -142,69 +161,54 @@ fn render(report: &Report, links: &Links) -> String {
 
 /// In the order the README introduces them: where the repo stands, debt,
 /// measures, then tools, with statistics last.
-fn all_tabs(report: &Report, links: &Links) -> [Tab; 7] {
+fn all_tabs(report: &Report, links: &Links) -> Vec<Tab> {
     let hotspots: Vec<_> = report.listed_hotspots().collect();
     let status = report.status();
-    let layout_findings: usize = report
-        .layout
-        .iter()
-        .map(|g| g.gaps.len() + g.scattered.len())
-        .sum();
     let mut debt = hotspots_panel(&hotspots, report.hotspot_config, links);
     debt.push_str(&trends_panel(report, links));
+    let mut tabs = vec![
+        Tab::new("overview", "Overview", None, overview_panel(report, links)),
+        Tab::new("debt", "Debt", Some(hotspots.len()), debt),
+        Tab::new(
+            "measures",
+            "Measures",
+            Some(status.failures + status.warnings),
+            measures_panel(report, links),
+        ),
+    ];
+    tabs.extend(tool_tabs(report, links));
+    tabs.push(
+        Tab::new("statistics", "Statistics", None, statistics_panel(report)).starting_group("Repo"),
+    );
+    tabs
+}
+
+fn tool_tabs(report: &Report, links: &Links) -> [Tab; 3] {
+    let layout_findings = report.layout_findings();
+    let duplication = with_review_note(
+        report.groups.len() + report.namesakes.len(),
+        duplication_panel(report, links),
+    );
     [
-        Tab {
-            id: "overview",
-            label: "Overview",
-            count: None,
-            group: None,
-            panel: overview_panel(report, links),
-        },
-        Tab {
-            id: "debt",
-            label: "Debt",
-            count: Some(hotspots.len()),
-            group: None,
-            panel: debt,
-        },
-        Tab {
-            id: "measures",
-            label: "Measures",
-            count: Some(status.failures + status.warnings),
-            group: None,
-            panel: measures_panel(report, links),
-        },
-        Tab {
-            id: "duplication",
-            label: "Duplication",
-            count: Some(report.groups.len()),
-            group: Some("Tool findings"),
-            panel: with_review_note(
-                report.groups.len() + report.namesakes.len(),
-                duplication_panel(report, links),
-            ),
-        },
-        Tab {
-            id: "layout",
-            label: "Layout",
-            count: Some(layout_findings),
-            group: None,
-            panel: with_review_note(layout_findings, layout_panel(&report.layout, links)),
-        },
-        Tab {
-            id: "coupling",
-            label: "Coupling",
-            count: Some(report.coupling.len()),
-            group: None,
-            panel: with_review_note(report.coupling.len(), coupling_panel(report, links)),
-        },
-        Tab {
-            id: "statistics",
-            label: "Statistics",
-            count: None,
-            group: Some("Repo"),
-            panel: statistics_panel(report),
-        },
+        Tab::new(
+            "duplication",
+            "Duplication",
+            Some(report.groups.len()),
+            duplication,
+        )
+        .starting_group("Tool findings"),
+        Tab::new(
+            "layout",
+            "Layout",
+            Some(layout_findings),
+            with_review_note(layout_findings, layout_panel(&report.layout, links)),
+        ),
+        Tab::new(
+            "coupling",
+            "Coupling",
+            Some(report.coupling.len()),
+            with_review_note(report.coupling.len(), coupling_panel(report, links)),
+        ),
     ]
 }
 

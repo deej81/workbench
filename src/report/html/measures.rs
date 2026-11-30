@@ -56,14 +56,21 @@ fn measure_section(commits: &[Commit], report: &MeasureReport, links: &Links) ->
         html.push_str(&series(commits, "Total in all files", values));
     }
     html.push_str("</div>\n");
+    html.push_str(&worst_table(report, links));
+    html
+}
 
+fn worst_table(report: &MeasureReport, links: &Links) -> String {
     if report.worst.is_empty() {
-        html.push_str("<p class=\"meta\">No reading is over warn.</p>\n");
-        return html;
+        return "<p class=\"meta\">No reading is over warn.</p>\n".to_string();
     }
-    html.push_str("<h3>Worst readings</h3>\n<table>\n<tr><th>File</th><th>Function</th><th class=\"num\">Value</th></tr>\n");
+    let mut html = String::from("<h3>Worst readings</h3>\n<table>\n<tr><th>File</th><th>Function</th><th class=\"num\">Value</th></tr>\n");
     for worst in &report.worst {
-        let level = if worst.value > m.fail { "fail" } else { "warn" };
+        let level = if worst.value > report.measure.fail {
+            "fail"
+        } else {
+            "warn"
+        };
         let _ = writeln!(
             html,
             "<tr><td>{}</td><td>{}</td><td class=\"num\">{} <span class=\"meta\">over {level}</span></td></tr>",

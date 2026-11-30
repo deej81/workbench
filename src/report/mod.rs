@@ -7,21 +7,22 @@ use crate::git::{self, Commit};
 use crate::language;
 use crate::measures::built_in::Measures;
 use crate::measures::history::{History, Version};
-use crate::measures::stats::Summary;
 use crate::measures::{Health, PluginError};
 use crate::tools;
 use crate::tools::coupling;
 use crate::tools::dupes::{self, Group, Namesakes};
 use crate::tools::layout;
-use by_measure::MeasureReport;
+use by_measure::{MeasureReport, Tracker};
 use debt::{Cause, Trend, MIN_DEBT_CHANGE};
 use points::Points;
+pub use statistics::Section;
 
 pub mod by_measure;
 mod copies;
 pub mod debt;
 pub mod html;
 mod points;
+mod statistics;
 pub mod text;
 
 /// Findings the text report lists of each kind, to keep agents' token cost down.
@@ -33,52 +34,6 @@ pub const SHOWN_FINDINGS: usize = 25;
 pub const SHOWN_COPIES: usize = 4;
 // Enough to tell one broken measure from many, without one listing them all.
 pub const SHOWN_PLUGIN_ERRORS: usize = 3;
-
-pub struct Metric {
-    pub html_label: &'static str,
-    pub text_label: &'static str,
-    /// `None` where the section has nothing this metric can measure.
-    pub value: fn(&Summary) -> Option<f64>,
-}
-
-// One table for both outputs, so adding a metric can't leave them disagreeing.
-pub const METRICS: [Metric; 7] = [
-    Metric {
-        html_label: "Files",
-        text_label: "files",
-        value: |s| Some(s.files as f64),
-    },
-    Metric {
-        html_label: "Median file length (lines)",
-        text_label: "median lines",
-        value: |s| Some(s.lines.median),
-    },
-    Metric {
-        html_label: "Mean file length (lines)",
-        text_label: "mean lines",
-        value: |s| Some(s.lines.mean),
-    },
-    Metric {
-        html_label: "Longest file (lines)",
-        text_label: "max lines",
-        value: |s| Some(s.lines.max as f64),
-    },
-    Metric {
-        html_label: "Median file complexity",
-        text_label: "median complexity",
-        value: |s| Some(s.complexity.median),
-    },
-    Metric {
-        html_label: "Mean file complexity",
-        text_label: "mean complexity",
-        value: |s| Some(s.complexity.mean),
-    },
-    Metric {
-        html_label: "Most complex file",
-        text_label: "max complexity",
-        value: |s| Some(s.complexity.max as f64),
-    },
-];
 
 /// Everything the reports show, gathered in one pass over history so that every
 /// output renders the same data.
@@ -122,12 +77,6 @@ pub struct Report {
     /// The code of the first few copies in each group, by fingerprint, so people
     /// can compare them without opening the files.
     snippets: HashMap<u64, Vec<String>>,
-}
-
-pub struct Section {
-    pub name: &'static str,
-    /// One per commit, `None` where the section had no files.
-    pub points: Vec<Option<Summary>>,
 }
 
 /// What `validate --warn` would find at HEAD: readings over each limit, and
@@ -224,28 +173,16 @@ pub fn gather(root: &Path) -> io::Result<Report> {
     let changes = history.changes().clone();
     let versions = history.into_versions();
     let (debt, trackers, sections) = points.into_parts();
-    let head_health: Vec<(&Path, &Health)> = head
-        .iter()
-        .filter_map(|(path, _)| {
-            Some((
-                path.as_path(),
-                versions.get(path)?.last()?.health.as_deref()?,
-            ))
-        })
-        .collect();
-    let measure_reports = trackers
-        .into_iter()
-        .map(|tracker| tracker.finish(&head_health))
-        .collect();
+    let measure_reports = measure_reports(trackers, &head, &versions);
     let hotspots = hotspots(head, &changes, &versions, hotspot_config, &measures);
     let first_in_window = commits.partition_point(|c| c.time < window_start);
     let (getting_worse, getting_better) = trends(&versions, first_in_window, &measures);
     let (dupes::Found { groups, namesakes }, layout, coupling, stale_reviews) =
         tool_findings(root)?;
-    let uncommitted = copies::uncommitted(root, &groups, &versions);
-    let snippets = copies::snippets(root, &groups);
 
     Ok(Report {
+        uncommitted: copies::uncommitted(root, &groups, &versions),
+        snippets: copies::snippets(root, &groups),
         name: repo_name(root),
         commits,
         first_in_window,
@@ -264,9 +201,27 @@ pub fn gather(root: &Path) -> io::Result<Report> {
         measures,
         changes,
         versions,
-        uncommitted,
-        snippets,
     })
+}
+
+fn measure_reports(
+    trackers: Vec<Tracker>,
+    head: &[(PathBuf, Measures)],
+    versions: &HashMap<PathBuf, Vec<Version>>,
+) -> Vec<MeasureReport> {
+    let head_health: Vec<(&Path, &Health)> = head
+        .iter()
+        .filter_map(|(path, _)| {
+            Some((
+                path.as_path(),
+                versions.get(path)?.last()?.health.as_deref()?,
+            ))
+        })
+        .collect();
+    trackers
+        .into_iter()
+        .map(|tracker| tracker.finish(&head_health))
+        .collect()
 }
 
 /// Each tool's findings, and how many reviews match none now.
@@ -348,26 +303,6 @@ fn trends(
     (getting_worse, getting_better)
 }
 
-impl Section {
-    fn files_at_head(&self) -> usize {
-        self.points
-            .last()
-            .and_then(Option::as_ref)
-            .map_or(0, |s| s.files)
-    }
-
-    /// Metrics with a value at some commit, so sections like Markdown don't
-    /// show metrics that need a parser.
-    pub fn metrics(&self) -> impl Iterator<Item = &'static Metric> + '_ {
-        METRICS.iter().filter(|metric| {
-            self.points
-                .iter()
-                .flatten()
-                .any(|s| (metric.value)(s).is_some())
-        })
-    }
-}
-
 impl Report {
     /// `None` unless `path`, relative to the repo root, is a file workbench
     /// analyses at HEAD, or an uncommitted file holding a duplicate copy.
@@ -446,17 +381,22 @@ impl Report {
     }
 
     pub fn status(&self) -> Status {
-        let layout: usize = self
-            .layout
-            .iter()
-            .map(|g| g.gaps.len() + g.scattered.len())
-            .sum();
         Status {
             failures: self.measure_reports.iter().map(|m| m.now.over_fail).sum(),
             warnings: self.measure_reports.iter().map(|m| m.now.over_warn).sum(),
-            tool_findings: self.groups.len() + self.namesakes.len() + layout + self.coupling.len(),
+            tool_findings: self.groups.len()
+                + self.namesakes.len()
+                + self.layout_findings()
+                + self.coupling.len(),
             stale_reviews: self.stale_reviews,
         }
+    }
+
+    pub fn layout_findings(&self) -> usize {
+        self.layout
+            .iter()
+            .map(|g| g.gaps.len() + g.scattered.len())
+            .sum()
     }
 
     pub fn duplicated_lines(&self) -> usize {

@@ -8,6 +8,14 @@ use crate::report::{format_value, Report, TOP_FINDINGS};
 /// Where the repo stands: what `validate --warn` would say, its debt and how
 /// it moved, and the first few hotspots and files getting worse.
 pub(super) fn overview_panel(report: &Report, links: &Links) -> String {
+    let mut html = status_table(report);
+    html.push_str(&debt_summary(report));
+    html.push_str(&top_findings(report, links));
+    html.push_str(&plugin_errors(&report.plugin_errors()));
+    html
+}
+
+fn status_table(report: &Report) -> String {
     let status = report.status();
     let mut html = String::from("<h2>Status at HEAD</h2>\n<table>\n");
     for (label, count, about) in [
@@ -38,8 +46,12 @@ pub(super) fn overview_panel(report: &Report, links: &Links) -> String {
         );
     }
     html.push_str("</table>\n<p class=\"meta\"><code>workbench validate --warn</code> checks the working tree rather than HEAD, and only with the tools the config runs in it.</p>\n");
+    html
+}
 
-    html.push_str("<h2>Debt</h2>\n");
+/// Debt now, and how it moved.
+fn debt_summary(report: &Report) -> String {
+    let mut html = String::from("<h2>Debt</h2>\n");
     let start = report.first_in_window.saturating_sub(1);
     let first = report.debt[start..].iter().flatten().next();
     if let (Some(first), Some(now)) = (first, report.debt.last().copied().flatten()) {
@@ -58,7 +70,12 @@ pub(super) fn overview_panel(report: &Report, links: &Links) -> String {
         report.debt.clone(),
     ));
     html.push_str("</div>\n");
+    html
+}
 
+/// The first few hotspots and files getting worse.
+fn top_findings(report: &Report, links: &Links) -> String {
+    let mut html = String::new();
     let hotspots: Vec<_> = report.listed_hotspots().collect();
     if !hotspots.is_empty() {
         html.push_str(&hotspots_table(
@@ -81,6 +98,5 @@ pub(super) fn overview_panel(report: &Report, links: &Links) -> String {
     html.push_str(
         "<p class=\"meta\">The Debt tab lists more, and the files whose debt fell.</p>\n",
     );
-    html.push_str(&plugin_errors(&report.plugin_errors()));
     html
 }

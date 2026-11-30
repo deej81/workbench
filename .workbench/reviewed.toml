@@ -34,10 +34,3 @@ files = ["src/report/html.rs", "src/report/text.rs"]
 name = "plugin_errors"
 state = "ef23397c2dfaa036"
 reason = "The HTML and text renderings of one report section; the count shown is already the shared SHOWN_PLUGIN_ERRORS, and what's left is each format's markup, which can differ without breaking anything."
-
-[[reviewed]]
-tool = "dupes"
-files = ["src/files/tests.rs", "src/measures/history/tests.rs"]
-name = "repo"
-state = "aea886172e3af169"
-reason = "Test helpers that build different repos, one with config and files, one with git init; they share only the temp dir line, and each test module keeps its setup inline."
